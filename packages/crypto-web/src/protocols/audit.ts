@@ -623,9 +623,6 @@ export function taskUpdateAudit(
   return { type: 'task.updated', context: { changes: effectiveChanges } }
 }
 
-/** @deprecated Use checklistChangedAudit. */
-export const checklistToggledAudit = checklistChangedAudit
-
 export function sectionMoveAuditFromIds(params: {
   taskTitle: string
   fromSectionId: string | null
