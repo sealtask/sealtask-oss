@@ -4,19 +4,28 @@ import { describe, expect, it } from 'vitest'
 import { decodeBase64, encodeBase64 } from '../runtime/base64'
 import { toUint8Array, zeroBytes } from '../runtime/bytes'
 import { SEALED_PAYLOAD_VERSION } from '../runtime/constants'
+import { hkdfExpand } from '../runtime/hkdf'
+import { hmacSha256 } from '../runtime/hmac'
 import {
   encodeHpkeEnvelope,
   hpkeSeal,
 } from '../runtime/hpke'
 import type { StrongBoxBridge } from '../runtime/strong-box'
+import { deriveSharedSecret } from '../runtime/x25519'
 import { deriveInviteKeyPair } from '../protocols/invite-key'
 import {
   parseSealedPayload,
   serializeSealedPayloadBase64,
 } from '../protocols/sealed-payload'
 import {
+  INVITE_PREVIEW_AUTH_VERSION,
+  KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION,
   buildInvitePreviewAuthMessageFromPackageBody,
   createInvitePreviewAuthenticator,
+  deriveInviteKeyCommitment,
+  encodeInvitePreviewMacMessage,
+  type InvitePreviewAuthMessage,
+  type InvitePreviewAuthenticator,
 } from './invite-auth'
 import {
   VerifiedPendingInvitation,
@@ -397,11 +406,86 @@ describe('authenticated invitation verification and acceptance', () => {
   })
 })
 
+describe('project-key binding for authenticated invitations', () => {
+  it('rejects a substituted project key even when the sender authenticator verifies', async () => {
+    const fixture = await buildInvitationFixture({
+      deliveredListKey: new Uint8Array(32).fill(0x5e),
+    })
+
+    await expect(decryptPendingInvitationPreview({
+      invitation: fixture.invitation,
+      dataKey: DATA_KEY,
+      userId: USER_ID,
+      strongBox,
+      resolveInviteKey: fixture.resolveInviteKey,
+    })).resolves.toEqual({ status: 'verification_failed' })
+    await expect(verifyInviteForAcceptance({
+      invitation: fixture.invitation,
+      dataKey: DATA_KEY,
+      userId: USER_ID,
+      strongBox,
+      resolveInviteKey: fixture.resolveInviteKey,
+    })).rejects.toMatchObject({ code: 'authentication_failed' })
+  })
+
+  // Rollout phase one: first-party clients still issue version two, so a
+  // genuine one stays acceptable until the release that issues version three.
+  it('still accepts a genuine key-unbound authenticator during the reader rollout', async () => {
+    const fixture = await buildInvitationFixture({ keyUnboundAuthenticator: 'genuine' })
+
+    const preview = await decryptPendingInvitationPreview({
+      invitation: fixture.invitation,
+      dataKey: DATA_KEY,
+      userId: USER_ID,
+      strongBox,
+      resolveInviteKey: fixture.resolveInviteKey,
+    })
+    expect(preview).toMatchObject({ status: 'decrypted' })
+    expect(getPendingInvitationAcceptanceBlockReason(preview)).toBeNull()
+    expect(canAcceptPendingInvitationAfterPreview(fixture.invitation, preview)).toBe(true)
+    const verified = await verifyInviteForAcceptance({
+      invitation: fixture.invitation,
+      dataKey: DATA_KEY,
+      userId: USER_ID,
+      strongBox,
+      resolveInviteKey: fixture.resolveInviteKey,
+    })
+    expect(verified.authentication).toBe('authenticated')
+  })
+
+  it('reports a forged key-unbound authenticator as a verification failure', async () => {
+    const fixture = await buildInvitationFixture({ keyUnboundAuthenticator: 'relabeled' })
+
+    await expect(decryptPendingInvitationPreview({
+      invitation: fixture.invitation,
+      dataKey: DATA_KEY,
+      userId: USER_ID,
+      strongBox,
+      resolveInviteKey: fixture.resolveInviteKey,
+    })).resolves.toEqual({ status: 'verification_failed' })
+    await expect(verifyInviteForAcceptance({
+      invitation: fixture.invitation,
+      dataKey: DATA_KEY,
+      userId: USER_ID,
+      strongBox,
+      resolveInviteKey: fixture.resolveInviteKey,
+    })).rejects.toMatchObject({ code: 'authentication_failed' })
+  })
+})
+
 type FixtureOptions = {
   includeAuthenticator?: boolean
   includePackage?: boolean
   tamperAuthenticatorMac?: boolean
   omitMemberDigest?: boolean
+  /**
+   * Replaces the current authenticator with a key-unbound version-two one:
+   * `genuine` signs it as a client before v3 did, while `relabeled` only
+   * changes the version label, as a forger without the inviter key would.
+   */
+  keyUnboundAuthenticator?: 'genuine' | 'relabeled'
+  /** Seals recipient and member envelopes around a key other than LIST_KEY. */
+  deliveredListKey?: Uint8Array
 }
 
 async function buildInvitationFixture(options: FixtureOptions = {}): Promise<{
@@ -434,6 +518,11 @@ async function buildInvitationFixture(options: FixtureOptions = {}): Promise<{
       issued_at: '2026-07-25T12:00:00.000Z',
       expires_at: null,
       reservation_revision: 4,
+      key_commitment: encodeBase64(await deriveInviteKeyCommitment({
+        listKey: LIST_KEY,
+        workListId: WORK_LIST_ID,
+        membershipId: MEMBERSHIP_ID,
+      })),
     }
     const authMessage = buildInvitePreviewAuthMessageFromPackageBody({
       signedBody: packageBody,
@@ -443,7 +532,7 @@ async function buildInvitationFixture(options: FixtureOptions = {}): Promise<{
     if (!authMessage) {
       throw new Error('fixture auth message did not validate')
     }
-    const authenticator = options.includeAuthenticator === false
+    let authenticator: InvitePreviewAuthenticator | null = options.includeAuthenticator === false
       ? null
       : await createInvitePreviewAuthenticator({
         message: authMessage,
@@ -453,7 +542,18 @@ async function buildInvitationFixture(options: FixtureOptions = {}): Promise<{
           generation: INVITER_GENERATION,
         },
         recipientPublicKey: recipientPair.publicKey,
+        version: INVITE_PREVIEW_AUTH_VERSION,
       })
+    if (authenticator && options.keyUnboundAuthenticator === 'genuine') {
+      authenticator = await signKeyUnboundAuthenticator({
+        authenticator,
+        message: authMessage,
+        inviterPrivateKey: inviterPair.privateKey,
+        recipientPublicKey: recipientPair.publicKey,
+      })
+    } else if (authenticator && options.keyUnboundAuthenticator === 'relabeled') {
+      authenticator.version = KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
+    }
     if (authenticator && options.tamperAuthenticatorMac) {
       const mac = decodeBase64(authenticator.body.mac)
       mac[0] ^= 0x80
@@ -473,8 +573,9 @@ async function buildInvitationFixture(options: FixtureOptions = {}): Promise<{
     const packageDigest = packageCiphertext
       ? await computeInvitePackageDigestB64(packageCiphertext)
       : null
+    const deliveredListKey = options.deliveredListKey ?? LIST_KEY
     const memberEnvelopeKey = await deriveMemberEnvelopeKey({
-      listKey: LIST_KEY,
+      listKey: deliveredListKey,
       userId: USER_ID,
       salt: SALT,
     })
@@ -503,6 +604,7 @@ async function buildInvitationFixture(options: FixtureOptions = {}): Promise<{
       const recipientCiphertext = await sealRecipient({
         recipientPublicKey: recipientPair.publicKey,
         packageDigest,
+        listKey: deliveredListKey,
       })
       const invitation: PendingInvitationCrypto = {
         membershipId: MEMBERSHIP_ID,
@@ -581,6 +683,7 @@ async function sealPackage(params: {
 async function sealRecipient(params: {
   recipientPublicKey: Uint8Array
   packageDigest: string | null
+  listKey: Uint8Array
 }): Promise<string> {
   const fingerprint = await crypto.subtle.digest(
     'SHA-256',
@@ -603,7 +706,7 @@ async function sealRecipient(params: {
         work_list_id: WORK_LIST_ID,
         membership_id: MEMBERSHIP_ID,
         role: 'member',
-        key: encodeBase64(LIST_KEY),
+        key: encodeBase64(params.listKey),
         ...(params.packageDigest ? { invite_package_digest: params.packageDigest } : {}),
         issued_at: '2026-07-25T12:00:00.000Z',
       },
@@ -622,4 +725,57 @@ function decodeAcceptedProjectKeyEnvelope(ciphertext: string): unknown {
 
 function decodeAcceptedProjectKeyPlaintext(ciphertext: string): Uint8Array {
   return parseSealedPayload(ciphertext).ciphertext
+}
+
+/**
+ * Re-signs an authenticator under the key-unbound version-two transcript, as a
+ * client before authenticator v3 did. Production code can no longer create one.
+ */
+async function signKeyUnboundAuthenticator(params: {
+  authenticator: InvitePreviewAuthenticator
+  message: InvitePreviewAuthMessage
+  inviterPrivateKey: Uint8Array
+  recipientPublicKey: Uint8Array
+}): Promise<InvitePreviewAuthenticator> {
+  const { body } = params.authenticator
+  const sharedSecret = await deriveSharedSecret({
+    privateKey: params.inviterPrivateKey,
+    peerPublicKey: params.recipientPublicKey,
+  })
+  let macKey: Uint8Array | null = null
+  try {
+    macKey = await hkdfExpand({
+      parent: sharedSecret,
+      info: toUint8Array(cborEncode({
+        kind: 'work_list.invite.preview_auth.key',
+        version: KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION,
+        body: {
+          scheme: body.scheme,
+          work_list_id: WORK_LIST_ID,
+          membership_id: MEMBERSHIP_ID,
+          inviter_user_id: body.inviter_user_id,
+          inviter_key_generation: body.inviter_key_generation,
+          inviter_key_fingerprint: body.inviter_key_fingerprint,
+          recipient_key_fingerprint: body.recipient_key_fingerprint,
+        },
+      })),
+    })
+    const mac = await hmacSha256(macKey, encodeInvitePreviewMacMessage({
+      message: params.message,
+      privateKey: params.inviterPrivateKey,
+      peerPublicKey: params.recipientPublicKey,
+      inviterUserId: body.inviter_user_id,
+      inviterKeyGeneration: body.inviter_key_generation,
+      inviterKeyFingerprintB64: body.inviter_key_fingerprint,
+      recipientKeyFingerprintB64: body.recipient_key_fingerprint,
+    }, KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION))
+    return {
+      ...params.authenticator,
+      version: KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION,
+      body: { ...body, mac: encodeBase64(mac) },
+    }
+  } finally {
+    zeroBytes(sharedSecret)
+    zeroBytes(macKey)
+  }
 }

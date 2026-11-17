@@ -257,6 +257,20 @@ pub struct InvitePreviewAuthVector {
     pub recipient_key_fingerprint_b64: String,
     pub v1: InviteAuthenticatorVersionVector,
     pub v2: InviteAuthenticatorVersionVector,
+    pub v3: InviteKeyCommittedAuthVector,
+}
+
+/// Authenticator v3 signs a package body that commits to the delivered
+/// project key, so the vector carries the key, its commitment derivation, and
+/// the committed package body alongside the MAC transcript.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteKeyCommittedAuthVector {
+    pub list_key_b64: String,
+    pub key_commitment_info_cbor_b64: String,
+    pub key_commitment_b64: String,
+    pub package_body: InviteAuthPackageBody,
+    pub authenticator: InviteAuthenticatorVersionVector,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -268,6 +282,8 @@ pub struct InviteAuthPackageBody {
     pub issued_at: String,
     pub expires_at: Option<String>,
     pub reservation_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_commitment: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -422,6 +438,19 @@ struct InviteAuthProtocol<'a> {
     inviter_key_generation: u64,
     inviter_key_fingerprint: &'a str,
     recipient_key_fingerprint: &'a str,
+}
+
+#[derive(Serialize)]
+struct InviteKeyCommitmentInfo<'a> {
+    kind: &'static str,
+    version: u8,
+    body: InviteKeyCommitmentInfoBody<'a>,
+}
+
+#[derive(Serialize)]
+struct InviteKeyCommitmentInfoBody<'a> {
+    work_list_id: &'a str,
+    membership_id: &'a str,
 }
 
 #[derive(Serialize)]
@@ -804,6 +833,7 @@ fn generate_invite_preview_auth_vector() -> FixtureResult<InvitePreviewAuthVecto
         issued_at: "2026-07-25T12:00:00.000Z".to_string(),
         expires_at: None,
         reservation_revision: 8,
+        key_commitment: None,
     };
     let role = "member";
     let package_version = 2;
@@ -830,6 +860,37 @@ fn generate_invite_preview_auth_vector() -> FixtureResult<InvitePreviewAuthVecto
         &shared_secret,
     )?;
 
+    let list_key = byte_sequence(0xa1, KEY_SIZE);
+    let key_commitment_info = serialize_to_cbor_x(&InviteKeyCommitmentInfo {
+        kind: "work_list.invite.key_commitment",
+        version: 1,
+        body: InviteKeyCommitmentInfoBody {
+            work_list_id: &package_body.work_list_id,
+            membership_id: &package_body.membership_id,
+        },
+    })?;
+    let key_commitment_b64 = b64(hkdf(&list_key, &key_commitment_info, KEY_SIZE)?);
+    let committed_package_body = InviteAuthPackageBody {
+        key_commitment: Some(key_commitment_b64.clone()),
+        ..package_body.clone()
+    };
+    let v3 = InviteKeyCommittedAuthVector {
+        list_key_b64: b64(&list_key),
+        key_commitment_info_cbor_b64: b64(&key_commitment_info),
+        key_commitment_b64,
+        authenticator: invite_auth_version_vector(
+            3,
+            &committed_package_body,
+            role,
+            package_version,
+            inviter_key_generation,
+            &inviter_key_fingerprint_b64,
+            &recipient_key_fingerprint_b64,
+            &shared_secret,
+        )?,
+        package_body: committed_package_body,
+    };
+
     Ok(InvitePreviewAuthVector {
         package_version,
         role: role.to_string(),
@@ -843,6 +904,7 @@ fn generate_invite_preview_auth_vector() -> FixtureResult<InvitePreviewAuthVecto
         recipient_key_fingerprint_b64,
         v1,
         v2,
+        v3,
     })
 }
 

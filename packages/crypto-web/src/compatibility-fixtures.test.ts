@@ -42,9 +42,14 @@ import { derivePublicKey } from './runtime/x25519'
 import {
   INVITE_PREVIEW_AUTH_KIND,
   INVITE_PREVIEW_AUTH_SCHEME,
+  INVITE_PREVIEW_AUTH_VERSION,
+  KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION,
   buildInvitePreviewAuthMessageFromPackageBody,
   createInvitePreviewAuthenticator,
+  deriveInviteKeyCommitment,
+  encodeInviteKeyCommitmentInfo,
   encodeInvitePreviewMacMessage,
+  verifyInviteKeyCommitment,
   verifyInvitePreviewAuthenticator,
   type InvitePreviewAuthenticator,
   type InvitePreviewMacParams,
@@ -174,6 +179,19 @@ type CompatibilityCorpus = {
     recipientKeyFingerprintB64: string
     v1: AuthVersionVector
     v2: AuthVersionVector
+    v3: {
+      listKeyB64: string
+      keyCommitmentInfoCborB64: string
+      keyCommitmentB64: string
+      packageBody: Record<string, unknown> & {
+        work_list_id: string
+        membership_id: string
+        inviter: {
+          id: string
+        }
+      }
+      authenticator: AuthVersionVector
+    }
   }
   transparency: {
     ownerIdentity: {
@@ -205,7 +223,7 @@ type CompatibilityCorpus = {
 }
 
 type AuthVersionVector = {
-  version: 1 | 2
+  version: 1 | 2 | 3
   keyContextCborB64: string
   macMessageCborB64: string
   macB64: string
@@ -500,7 +518,7 @@ describe('Rust/browser crypto compatibility corpus', () => {
     })).resolves.toEqual(decode(vector.memberKeyB64))
   })
 
-  it('authenticates invite preview v1 and v2 vectors with current package code', async () => {
+  it('authenticates invite preview v1, v2, and key-committed v3 vectors with current package code', async () => {
     const vector = corpus.invitePreviewAuth
     const inviterPrivateKey = decode(vector.inviterPrivateKeyB64)
     const inviterPublicKey = decode(vector.inviterPublicKeyB64)
@@ -527,10 +545,93 @@ describe('Rust/browser crypto compatibility corpus', () => {
       inviterKeyFingerprintB64: vector.inviterKeyFingerprintB64,
       recipientKeyFingerprintB64: vector.recipientKeyFingerprintB64,
     }
-    expect(encode(encodeInvitePreviewMacMessage(macParams)))
-      .toBe(vector.v2.macMessageCborB64)
+    expect(encode(encodeInvitePreviewMacMessage(
+      macParams,
+      KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION,
+    ))).toBe(vector.v2.macMessageCborB64)
+    // Each legacy MAC verifies only under its own version label, so a forged
+    // older authenticator fails instead of passing as a stale invitation.
+    for (const [version, { macB64 }, expected] of [
+      [1, vector.v1, true],
+      [2, vector.v2, true],
+      [2, vector.v1, false],
+      [1, vector.v2, false],
+    ] as const) {
+      const authenticator: InvitePreviewAuthenticator = {
+        kind: INVITE_PREVIEW_AUTH_KIND,
+        version,
+        body: {
+          scheme: INVITE_PREVIEW_AUTH_SCHEME,
+          inviter_user_id: vector.packageBody.inviter.id,
+          inviter_key_generation: vector.inviterKeyGeneration,
+          inviter_key_fingerprint: vector.inviterKeyFingerprintB64,
+          recipient_key_fingerprint: vector.recipientKeyFingerprintB64,
+          mac: macB64,
+        },
+      }
+      await expect(verifyInvitePreviewAuthenticator({
+        message,
+        authenticator,
+        recipientPrivateKey,
+        recipientPublicKey,
+        inviterPublicKey,
+      })).resolves.toBe(expected)
+    }
 
+    const v3 = vector.v3
+    const listKey = decode(v3.listKeyB64)
+    const commitmentIds = {
+      workListId: v3.packageBody.work_list_id,
+      membershipId: v3.packageBody.membership_id,
+    }
+    expect(encode(encodeInviteKeyCommitmentInfo(commitmentIds)))
+      .toBe(v3.keyCommitmentInfoCborB64)
+    expect(encode(await deriveInviteKeyCommitment({ listKey, ...commitmentIds })))
+      .toBe(v3.keyCommitmentB64)
+    expect(v3.packageBody.key_commitment).toBe(v3.keyCommitmentB64)
+    await expect(verifyInviteKeyCommitment({
+      signedBody: v3.packageBody,
+      listKey,
+      ...commitmentIds,
+    })).resolves.toBe(true)
+
+    const committedMessage = buildInvitePreviewAuthMessageFromPackageBody({
+      signedBody: v3.packageBody,
+      role: vector.role,
+      packageVersion: vector.packageVersion,
+    })
+    if (!committedMessage) {
+      throw new Error('fixture key-committed invite preview body is invalid')
+    }
+    expect(v3.authenticator.version).toBe(INVITE_PREVIEW_AUTH_VERSION)
+    expect(encode(encodeInvitePreviewMacMessage(
+      { ...macParams, message: committedMessage },
+      INVITE_PREVIEW_AUTH_VERSION,
+    )))
+      .toBe(v3.authenticator.macMessageCborB64)
     const currentAuthenticator = await createInvitePreviewAuthenticator({
+      message: committedMessage,
+      inviterAuth: {
+        privateKey: inviterPrivateKey,
+        publicKey: inviterPublicKey,
+        generation: vector.inviterKeyGeneration,
+      },
+      recipientPublicKey,
+      version: INVITE_PREVIEW_AUTH_VERSION,
+    })
+    expect(currentAuthenticator.version).toBe(INVITE_PREVIEW_AUTH_VERSION)
+    expect(currentAuthenticator.body.mac).toBe(v3.authenticator.macB64)
+    await expect(verifyInvitePreviewAuthenticator({
+      message: committedMessage,
+      authenticator: currentAuthenticator,
+      recipientPrivateKey,
+      recipientPublicKey,
+      inviterPublicKey,
+    })).resolves.toBe(true)
+
+    // Until every deployed reader verifies version three, issuance without an
+    // explicit version still reproduces the Rust version-two MAC.
+    const issuedAuthenticator = await createInvitePreviewAuthenticator({
       message,
       inviterAuth: {
         privateKey: inviterPrivateKey,
@@ -539,34 +640,8 @@ describe('Rust/browser crypto compatibility corpus', () => {
       },
       recipientPublicKey,
     })
-    expect(currentAuthenticator.body.mac).toBe(vector.v2.macB64)
-    await expect(verifyInvitePreviewAuthenticator({
-      message,
-      authenticator: currentAuthenticator,
-      recipientPrivateKey,
-      recipientPublicKey,
-      inviterPublicKey,
-    })).resolves.toBe(true)
-
-    const v1Authenticator: InvitePreviewAuthenticator = {
-      kind: INVITE_PREVIEW_AUTH_KIND,
-      version: 1,
-      body: {
-        scheme: INVITE_PREVIEW_AUTH_SCHEME,
-        inviter_user_id: vector.packageBody.inviter.id,
-        inviter_key_generation: vector.inviterKeyGeneration,
-        inviter_key_fingerprint: vector.inviterKeyFingerprintB64,
-        recipient_key_fingerprint: vector.recipientKeyFingerprintB64,
-        mac: vector.v1.macB64,
-      },
-    }
-    await expect(verifyInvitePreviewAuthenticator({
-      message,
-      authenticator: v1Authenticator,
-      recipientPrivateKey,
-      recipientPublicKey,
-      inviterPublicKey,
-    })).resolves.toBe(true)
+    expect(issuedAuthenticator.version).toBe(KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION)
+    expect(issuedAuthenticator.body.mac).toBe(vector.v2.macB64)
   })
 
   it('matches transparency digests, inclusion proof, and consistency proof', async () => {

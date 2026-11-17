@@ -1,6 +1,6 @@
 import { decode as cborDecode, encode as cborEncode } from 'cbor-x'
 
-import { decodeBase64, encodeBase64 } from '../runtime/base64'
+import { decodeBase64, encodeBase64, isBase64OfLength } from '../runtime/base64'
 import {
   constantTimeEquals,
   toArrayBuffer,
@@ -23,8 +23,10 @@ import {
 import {
   INVITE_PREVIEW_AUTH_KIND,
   INVITE_PREVIEW_AUTH_SCHEME,
+  INVITE_PREVIEW_AUTH_VERSION,
   buildInvitePreviewAuthMessageFromPackageBody,
   isSupportedInvitePreviewAuthVersion,
+  verifyInviteKeyCommitment,
   verifyInvitePreviewAuthenticator,
   type InvitePreviewAuthenticator,
   type InvitePreviewAuthSignedBody,
@@ -618,6 +620,9 @@ async function recoverAndVerifyInvite(
         recipientPrivateKey: keyPair.privateKey,
         recipientPublicKey: keyPair.publicKey,
         role,
+        deliveredListKey: listKey,
+        workListId: invitation.workListId,
+        membershipId: invitation.membershipId,
         resolveInviteKey: params.resolveInviteKey,
       })
       if (authStatus === 'unavailable') {
@@ -919,6 +924,9 @@ async function verifyPackageAuthenticator(params: {
   recipientPrivateKey: Uint8Array
   recipientPublicKey: Uint8Array
   role: InviteRole
+  deliveredListKey: Uint8Array
+  workListId: string
+  membershipId: string
   resolveInviteKey?: InviteKeyResolver
 }): Promise<'authenticated' | 'legacy' | 'failed' | 'unavailable'> {
   const { authenticator, inviter } = params.envelope.body
@@ -972,13 +980,33 @@ async function verifyPackageAuthenticator(params: {
     recipientPublicKey: params.recipientPublicKey,
     inviterPublicKey: inviterKey.invitePublicKey,
   })
-  return verified ? 'authenticated' : 'failed'
+  if (!verified) {
+    return 'failed'
+  }
+  // Authenticators before version three do not commit to the delivered
+  // project key. First-party clients still issue version two until every
+  // deployed reader verifies version three, so a genuine older authenticator
+  // remains accepted for now; the next release classifies it as legacy.
+  if (authenticator.version !== INVITE_PREVIEW_AUTH_VERSION) {
+    return 'authenticated'
+  }
+  // The authenticator covers the package body only. The project key arrives in
+  // a separately sealed recipient envelope that anyone holding the recipient's
+  // public key can produce, so it is trusted only when it matches the
+  // commitment inside the authenticated body.
+  const keyCommitted = await verifyInviteKeyCommitment({
+    signedBody: params.envelope.signedBody,
+    listKey: params.deliveredListKey,
+    workListId: params.workListId,
+    membershipId: params.membershipId,
+  })
+  return keyCommitted ? 'authenticated' : 'failed'
 }
 
 function hasValidAuthenticatorDecodedFields(authenticator: InvitePreviewAuthenticator): boolean {
-  return hasDecodedBase64Length(authenticator.body.inviter_key_fingerprint, AUTH_DIGEST_BYTES)
-    && hasDecodedBase64Length(authenticator.body.recipient_key_fingerprint, AUTH_DIGEST_BYTES)
-    && hasDecodedBase64Length(authenticator.body.mac, AUTH_DIGEST_BYTES)
+  return isBase64OfLength(authenticator.body.inviter_key_fingerprint, AUTH_DIGEST_BYTES)
+    && isBase64OfLength(authenticator.body.recipient_key_fingerprint, AUTH_DIGEST_BYTES)
+    && isBase64OfLength(authenticator.body.mac, AUTH_DIGEST_BYTES)
 }
 
 async function hasMatchingRecipientFingerprint(
@@ -998,18 +1026,6 @@ async function hasMatchingRecipientFingerprint(
   } finally {
     zeroBytes(provided)
     zeroBytes(expected)
-  }
-}
-
-function hasDecodedBase64Length(value: string, expectedLength: number): boolean {
-  let decoded: Uint8Array | null = null
-  try {
-    decoded = decodeBase64(value)
-    return decoded.length === expectedLength
-  } catch {
-    return false
-  } finally {
-    zeroBytes(decoded)
   }
 }
 

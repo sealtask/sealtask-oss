@@ -14,10 +14,14 @@ import {
 import { randomBytes } from '../runtime/random'
 import type { StrongBoxBridge } from '../runtime/strong-box'
 import {
+  INVITE_PREVIEW_AUTH_VERSION,
+  ISSUED_INVITE_PREVIEW_AUTH_VERSION,
   buildInvitePreviewAuthMessageFromPackageBody,
   createInvitePreviewAuthenticator,
+  deriveInviteKeyCommitment,
   type InvitePreviewAuthenticator,
   type InvitePreviewAuthenticatorInput,
+  type IssuableInvitePreviewAuthenticatorVersion,
   type InviteProtocolVersion,
   type InviteRole,
 } from '../trust/invite-auth'
@@ -87,6 +91,8 @@ export type InvitePackageMetadata = {
     issued_at: string
     expires_at: string | null
     reservation_revision?: number
+    /** Base64 HKDF commitment to `K_list`; present and signed only in v3. */
+    key_commitment?: string
   }
 }
 
@@ -123,6 +129,12 @@ export type InviteMemberPayload<InviteKeyProof = unknown> = {
   payloadBindingKey: string
   inviteKeyProof: InviteKeyProof
   inviteProtocolVersion: InviteProtocolVersion
+  /**
+   * Declares that the package carries a key-committing authenticator. Present
+   * only for version three; recipients verify the commitment themselves and
+   * never trust this server-visible marker.
+   */
+  inviteAuthenticatorVersion?: typeof INVITE_PREVIEW_AUTH_VERSION
   reservationRevision?: number
 }
 
@@ -157,6 +169,12 @@ export type PreparedCreateInvitePayloadParams<
   reservationRevision?: number
   inviter: NormalizedInvitePackageInviter
   inviterAuth: InvitePreviewAuthenticatorInput
+  /**
+   * Sender-authenticator version to issue. Defaults to
+   * `ISSUED_INVITE_PREVIEW_AUTH_VERSION`, which recipients on every deployed
+   * client can verify.
+   */
+  inviteAuthenticatorVersion?: IssuableInvitePreviewAuthenticatorVersion
   dependencies?: InviteIssuanceDependencies
 }
 
@@ -218,6 +236,9 @@ export async function createInvitePayloadFromPreparedMetadata<
     reservationRevision === undefined
       ? undefined
       : reservationRevision + 1
+  const authenticatorVersion =
+    params.inviteAuthenticatorVersion ?? ISSUED_INVITE_PREVIEW_AUTH_VERSION
+  const keyCommitted = authenticatorVersion === INVITE_PREVIEW_AUTH_VERSION
   const invitePackageBody = {
     work_list_id: params.workListId,
     membership_id: membershipBindingId,
@@ -233,6 +254,15 @@ export async function createInvitePayloadFromPreparedMetadata<
     expires_at: expiresAt,
     ...(inviteProtocolVersion === 2
       ? { reservation_revision: artifactReservationRevision }
+      : {}),
+    ...(keyCommitted
+      ? {
+          key_commitment: encodeBase64(await deriveInviteKeyCommitment({
+            listKey: params.listKey,
+            workListId: params.workListId,
+            membershipId: membershipBindingId,
+          })),
+        }
       : {}),
   } satisfies Omit<InvitePackageMetadata['body'], 'authenticator'>
 
@@ -259,6 +289,7 @@ export async function createInvitePayloadFromPreparedMetadata<
     message,
     inviterAuth: params.inviterAuth,
     recipientPublicKey: params.recipientPublicKey,
+    version: authenticatorVersion,
   })
   const invitePackageMetadata: InvitePackageMetadata = {
     kind: 'work_list.invite.package',
@@ -323,6 +354,9 @@ export async function createInvitePayloadFromPreparedMetadata<
     payloadBindingKey: params.bindingKeyB64,
     inviteKeyProof: params.inviteKeyProof,
     inviteProtocolVersion,
+    ...(keyCommitted
+      ? { inviteAuthenticatorVersion: INVITE_PREVIEW_AUTH_VERSION }
+      : {}),
     ...(reservationRevision === undefined
       ? {}
       : { reservationRevision }),

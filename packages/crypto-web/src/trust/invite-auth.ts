@@ -1,6 +1,11 @@
 import { encode as cborEncode } from 'cbor-x'
 
-import { decodeBase64, encodeBase64 } from '../runtime/base64'
+import {
+  decodeBase64,
+  decodeBase64OfLength,
+  encodeBase64,
+  isBase64OfLength,
+} from '../runtime/base64'
 import { constantTimeEquals, toUint8Array, zeroBytes } from '../runtime/bytes'
 import { hkdfExpand } from '../runtime/hkdf'
 import { hmacSha256 } from '../runtime/hmac'
@@ -9,17 +14,38 @@ import { deriveSharedSecret } from '../runtime/x25519'
 
 export const INVITE_PREVIEW_AUTH_KIND = 'work_list.invite.preview_auth'
 export const LEGACY_INVITE_PREVIEW_AUTH_VERSION = 1
-export const INVITE_PREVIEW_AUTH_VERSION = 2
+/**
+ * Authenticates package metadata but not the project key delivered beside it.
+ * First-party clients still issue this version until every deployed reader
+ * verifies version three (worklist-cyy7 rollout phase one).
+ */
+export const KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION = 2
+/**
+ * Authenticates package metadata including `key_commitment`, which binds the
+ * HPKE-delivered project key to the sender-authenticated package.
+ */
+export const INVITE_PREVIEW_AUTH_VERSION = 3
+/**
+ * Authenticator version that issuance emits when the caller does not choose
+ * one. It stays at version two so recipients still running a client that
+ * predates version three can verify new invitations; the next release switches
+ * issuance to version three and stops accepting earlier versions.
+ */
+export const ISSUED_INVITE_PREVIEW_AUTH_VERSION = KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
 export const INVITE_PREVIEW_AUTH_SCHEME = 'x25519-hkdf-sha256-hmac-sha256'
+export const INVITE_KEY_COMMITMENT_KIND = 'work_list.invite.key_commitment'
+export const INVITE_KEY_COMMITMENT_VERSION = 1
 
 const AUTH_MESSAGE_KIND = 'work_list.invite.preview_auth.message'
 const AUTH_KEY_KIND = 'work_list.invite.preview_auth.key'
+const KEY_COMMITMENT_BYTES = 32
 
 export type InviteRole = 'member' | 'admin'
 export type InviteProtocolVersion = 1 | 2
 
 export type InvitePreviewAuthenticatorVersion =
   | typeof LEGACY_INVITE_PREVIEW_AUTH_VERSION
+  | typeof KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
   | typeof INVITE_PREVIEW_AUTH_VERSION
 
 export type InvitePreviewAuthenticator = {
@@ -34,6 +60,11 @@ export type InvitePreviewAuthenticator = {
     mac: string
   }
 }
+
+/** Authenticator versions that issuance can emit. */
+export type IssuableInvitePreviewAuthenticatorVersion =
+  | typeof KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
+  | typeof INVITE_PREVIEW_AUTH_VERSION
 
 export type InvitePreviewAuthSignedBody = Readonly<Record<string, unknown>>
 
@@ -113,17 +144,92 @@ export function isSupportedInvitePreviewAuthVersion(
   version: number,
 ): version is InvitePreviewAuthenticatorVersion {
   return version === LEGACY_INVITE_PREVIEW_AUTH_VERSION
+    || version === KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
     || version === INVITE_PREVIEW_AUTH_VERSION
+}
+
+/**
+ * Encodes the HKDF info for the project-key commitment carried in the signed
+ * package body. The invitation identifiers keep the derivation separate from
+ * every other `K_list`-derived key.
+ */
+export function encodeInviteKeyCommitmentInfo(params: {
+  workListId: string
+  membershipId: string
+}): Uint8Array {
+  return toUint8Array(cborEncode({
+    kind: INVITE_KEY_COMMITMENT_KIND,
+    version: INVITE_KEY_COMMITMENT_VERSION,
+    body: {
+      work_list_id: params.workListId,
+      membership_id: params.membershipId,
+    },
+  }))
+}
+
+/**
+ * Derives the 32-byte commitment to `K_list` that authenticator v3 signs.
+ * HKDF-SHA256 is collision resistant in its input key material, so a server
+ * cannot deliver a different project key that matches the signed commitment.
+ */
+export async function deriveInviteKeyCommitment(params: {
+  listKey: Uint8Array
+  workListId: string
+  membershipId: string
+}): Promise<Uint8Array> {
+  if (params.listKey.length === 0) {
+    throw new Error('Invite key commitment requires a project key.')
+  }
+  return hkdfExpand({
+    parent: params.listKey,
+    info: encodeInviteKeyCommitmentInfo(params),
+    length: KEY_COMMITMENT_BYTES,
+  })
+}
+
+/**
+ * Checks the HPKE-delivered project key against the commitment in an
+ * already-authenticated package body. Callers must only trust the result after
+ * a version-three authenticator verified that same body.
+ */
+export async function verifyInviteKeyCommitment(params: {
+  signedBody: InvitePreviewAuthSignedBody
+  listKey: Uint8Array
+  workListId: string
+  membershipId: string
+}): Promise<boolean> {
+  const provided = decodeBase64OfLength(params.signedBody.key_commitment, KEY_COMMITMENT_BYTES)
+  if (!provided) {
+    return false
+  }
+  let expected: Uint8Array | null = null
+  try {
+    expected = await deriveInviteKeyCommitment(params)
+    return constantTimeEquals(provided, expected)
+  } catch {
+    return false
+  } finally {
+    zeroBytes(provided)
+    zeroBytes(expected)
+  }
 }
 
 export async function createInvitePreviewAuthenticator(params: {
   message: InvitePreviewAuthMessage
   inviterAuth: InvitePreviewAuthenticatorInput
   recipientPublicKey: Uint8Array
+  version?: IssuableInvitePreviewAuthenticatorVersion
 }): Promise<InvitePreviewAuthenticator> {
+  const version = params.version ?? ISSUED_INVITE_PREVIEW_AUTH_VERSION
   const inviterUserId = packageBodyInviterUserId(params.message)
   if (!inviterUserId) {
     throw new Error('Invite preview authentication requires an inviter user id.')
+  }
+  if (
+    version === INVITE_PREVIEW_AUTH_VERSION
+    && !isBase64OfLength(params.message.packageBody.key_commitment, KEY_COMMITMENT_BYTES)
+  ) {
+    throw new Error('Invite preview authentication requires a project-key commitment.')
   }
   if (
     !Number.isSafeInteger(params.inviterAuth.generation)
@@ -145,11 +251,11 @@ export async function createInvitePreviewAuthenticator(params: {
     inviterKeyGeneration: params.inviterAuth.generation,
     inviterKeyFingerprintB64,
     recipientKeyFingerprintB64,
-  })
+  }, version)
 
   return {
     kind: INVITE_PREVIEW_AUTH_KIND,
-    version: INVITE_PREVIEW_AUTH_VERSION,
+    version,
     body: {
       scheme: INVITE_PREVIEW_AUTH_SCHEME,
       inviter_user_id: inviterUserId,
@@ -161,6 +267,16 @@ export async function createInvitePreviewAuthenticator(params: {
   }
 }
 
+/**
+ * Checks only the authenticator's MAC for its declared version. `true` does not
+ * mean the invitation is authenticated: versions one and two never commit to
+ * the delivered project key, and for version three it means only that the
+ * signed body carries a well-formed `key_commitment`, not that it matches the
+ * key. Accept nothing on this result alone. Use `decryptPendingInvitationPreview`
+ * or `verifyInviteForAcceptance`, or else also require
+ * `authenticator.version === INVITE_PREVIEW_AUTH_VERSION` and a passing
+ * `verifyInviteKeyCommitment` against the HPKE-delivered project key.
+ */
 export async function verifyInvitePreviewAuthenticator(params: {
   message: InvitePreviewAuthMessage
   authenticator: InvitePreviewAuthenticator
@@ -175,6 +291,12 @@ export async function verifyInvitePreviewAuthenticator(params: {
       authenticator.kind !== INVITE_PREVIEW_AUTH_KIND
       || !isSupportedInvitePreviewAuthVersion(authenticator.version)
       || body.scheme !== INVITE_PREVIEW_AUTH_SCHEME
+    ) {
+      return false
+    }
+    if (
+      authenticator.version === INVITE_PREVIEW_AUTH_VERSION
+      && !isBase64OfLength(message.packageBody.key_commitment, KEY_COMMITMENT_BYTES)
     ) {
       return false
     }
@@ -224,11 +346,21 @@ export async function verifyInvitePreviewAuthenticator(params: {
   }
 }
 
-export function encodeInvitePreviewMacMessage(params: InvitePreviewMacParams): Uint8Array {
+/**
+ * Encodes the structured MAC transcript used by authenticator versions two and
+ * three. Version three differs only by its version label, the MAC-key context,
+ * and the requirement that the signed package body carries `key_commitment`.
+ */
+export function encodeInvitePreviewMacMessage(
+  params: InvitePreviewMacParams,
+  authenticatorVersion:
+    | typeof KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
+    | typeof INVITE_PREVIEW_AUTH_VERSION,
+): Uint8Array {
   const protocolBody = buildInvitePreviewAuthProtocolBody(params)
   return toUint8Array(cborEncode({
     kind: AUTH_MESSAGE_KIND,
-    version: INVITE_PREVIEW_AUTH_VERSION,
+    version: authenticatorVersion,
     body: {
       package: params.message.packageBody,
       protocol: protocolBody,
@@ -238,7 +370,7 @@ export function encodeInvitePreviewMacMessage(params: InvitePreviewMacParams): U
 
 async function computeInvitePreviewMac(
   params: InvitePreviewMacParams,
-  authenticatorVersion: InvitePreviewAuthenticatorVersion = INVITE_PREVIEW_AUTH_VERSION,
+  authenticatorVersion: InvitePreviewAuthenticatorVersion,
 ): Promise<Uint8Array> {
   const sharedSecret = await deriveSharedSecret({
     privateKey: params.privateKey,
@@ -259,7 +391,7 @@ async function computeInvitePreviewMac(
       macKey,
       authenticatorVersion === LEGACY_INVITE_PREVIEW_AUTH_VERSION
         ? encodeLegacyInvitePreviewMacMessage(params)
-        : encodeInvitePreviewMacMessage(params),
+        : encodeInvitePreviewMacMessage(params, authenticatorVersion),
       'WebCrypto API is unavailable for invite preview authentication.',
     )
   } finally {

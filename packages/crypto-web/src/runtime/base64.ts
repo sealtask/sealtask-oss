@@ -43,3 +43,34 @@ export function encodeBase64(bytes: Uint8Array): string {
   }
   return encodeWithBtoa(bytes).replace(/=+$/, '')
 }
+
+/**
+ * Decodes `value` only when it is base64 for exactly `length` bytes. Wrong-length
+ * decodes are zeroed before `null` is returned.
+ */
+export function decodeBase64OfLength(value: unknown, length: number): Uint8Array | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  let decoded: Uint8Array
+  try {
+    decoded = decodeBase64(value)
+  } catch {
+    return null
+  }
+  if (decoded.length !== length) {
+    decoded.fill(0)
+    return null
+  }
+  return decoded
+}
+
+/**
+ * Reports whether `value` is base64 for exactly `length` bytes. The decoded
+ * bytes are zeroed before returning.
+ */
+export function isBase64OfLength(value: unknown, length: number): boolean {
+  const decoded = decodeBase64OfLength(value, length)
+  decoded?.fill(0)
+  return decoded !== null
+}

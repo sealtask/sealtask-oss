@@ -198,6 +198,31 @@
       "keyContextCborB64": "uQADZGtpbmR4IXdvcmtfbGlzdC5pbnZpdGUucHJldmlld19hdXRoLmtleWd2ZXJzaW9uAmRib2R5uQAHZnNjaGVtZXgeeDI1NTE5LWhrZGYtc2hhMjU2LWhtYWMtc2hhMjU2bHdvcmtfbGlzdF9pZHgkODg4ODg4ODgtODg4OC00ODg4LTg4ODgtODg4ODg4ODg4ODg4bW1lbWJlcnNoaXBfaWR4JDk5OTk5OTk5LTk5OTktNDk5OS04OTk5LTk5OTk5OTk5OTk5OW9pbnZpdGVyX3VzZXJfaWR4JGFhYWFhYWFhLWFhYWEtNGFhYS04YWFhLWFhYWFhYWFhYWFhYXZpbnZpdGVyX2tleV9nZW5lcmF0aW9uBHdpbnZpdGVyX2tleV9maW5nZXJwcmludHgrVjllZnNvK2tHOEZsUnpHVnZ4ZXVRRjZXUkpDMnZhZW4wazROMDdPMnMyMHgZcmVjaXBpZW50X2tleV9maW5nZXJwcmludHgrOHVDcHg5ZGZBdnkwNHpJN09uQWNBc2Z3MEcwUnIyN2VJMk9PczFaVzhUVQ",
       "macMessageCborB64": "uQADZGtpbmR4JXdvcmtfbGlzdC5pbnZpdGUucHJldmlld19hdXRoLm1lc3NhZ2VndmVyc2lvbgJkYm9kebkAAmdwYWNrYWdluQAHbHdvcmtfbGlzdF9pZHgkODg4ODg4ODgtODg4OC00ODg4LTg4ODgtODg4ODg4ODg4ODg4bW1lbWJlcnNoaXBfaWR4JDk5OTk5OTk5LTk5OTktNDk5OS04OTk5LTk5OTk5OTk5OTk5OWV0aXRsZXgjQXV0aGVudGljYXRlZCBjb21wYXRpYmlsaXR5IHByb2plY3RnaW52aXRlcrkAA2JpZHgkYWFhYWFhYWEtYWFhYS00YWFhLThhYWEtYWFhYWFhYWFhYWFhZG5hbWVzQ29tcGF0aWJpbGl0eSBPd25lcmVlbWFpbHFvd25lckBleGFtcGxlLmNvbWlpc3N1ZWRfYXR4GDIwMjYtMDctMjVUMTI6MDA6MDAuMDAwWmpleHBpcmVzX2F09nRyZXNlcnZhdGlvbl9yZXZpc2lvbghocHJvdG9jb2y5AAZ3aW52aXRlX3Byb3RvY29sX3ZlcnNpb24CZHJvbGVmbWVtYmVyb2ludml0ZXJfdXNlcl9pZHgkYWFhYWFhYWEtYWFhYS00YWFhLThhYWEtYWFhYWFhYWFhYWFhdmludml0ZXJfa2V5X2dlbmVyYXRpb24Ed2ludml0ZXJfa2V5X2ZpbmdlcnByaW50eCtWOWVmc28ra0c4RmxSekdWdnhldVFGNldSSkMydmFlbjBrNE4wN08yczIweBlyZWNpcGllbnRfa2V5X2ZpbmdlcnByaW50eCs4dUNweDlkZkF2eTA0ekk3T25BY0FzZncwRzBScjI3ZUkyT09zMVpXOFRV",
       "macB64": "oOyl32wISCeELXtidxSxr9P3bNSyWEsq2pQ3+p59OO8"
+    },
+    "v3": {
+      "listKeyB64": "oaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8A",
+      "keyCommitmentInfoCborB64": "uQADZGtpbmR4H3dvcmtfbGlzdC5pbnZpdGUua2V5X2NvbW1pdG1lbnRndmVyc2lvbgFkYm9kebkAAmx3b3JrX2xpc3RfaWR4JDg4ODg4ODg4LTg4ODgtNDg4OC04ODg4LTg4ODg4ODg4ODg4OG1tZW1iZXJzaGlwX2lkeCQ5OTk5OTk5OS05OTk5LTQ5OTktODk5OS05OTk5OTk5OTk5OTk",
+      "keyCommitmentB64": "UM/9ax4gB4aGouNK13+TwdFY+oimLFckhjwkzByKDU0",
+      "packageBody": {
+        "work_list_id": "88888888-8888-4888-8888-888888888888",
+        "membership_id": "99999999-9999-4999-8999-999999999999",
+        "title": "Authenticated compatibility project",
+        "inviter": {
+          "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "name": "Compatibility Owner",
+          "email": "owner@example.com"
+        },
+        "issued_at": "2026-07-25T12:00:00.000Z",
+        "expires_at": null,
+        "reservation_revision": 8,
+        "key_commitment": "UM/9ax4gB4aGouNK13+TwdFY+oimLFckhjwkzByKDU0"
+      },
+      "authenticator": {
+        "version": 3,
+        "keyContextCborB64": "uQADZGtpbmR4IXdvcmtfbGlzdC5pbnZpdGUucHJldmlld19hdXRoLmtleWd2ZXJzaW9uA2Rib2R5uQAHZnNjaGVtZXgeeDI1NTE5LWhrZGYtc2hhMjU2LWhtYWMtc2hhMjU2bHdvcmtfbGlzdF9pZHgkODg4ODg4ODgtODg4OC00ODg4LTg4ODgtODg4ODg4ODg4ODg4bW1lbWJlcnNoaXBfaWR4JDk5OTk5OTk5LTk5OTktNDk5OS04OTk5LTk5OTk5OTk5OTk5OW9pbnZpdGVyX3VzZXJfaWR4JGFhYWFhYWFhLWFhYWEtNGFhYS04YWFhLWFhYWFhYWFhYWFhYXZpbnZpdGVyX2tleV9nZW5lcmF0aW9uBHdpbnZpdGVyX2tleV9maW5nZXJwcmludHgrVjllZnNvK2tHOEZsUnpHVnZ4ZXVRRjZXUkpDMnZhZW4wazROMDdPMnMyMHgZcmVjaXBpZW50X2tleV9maW5nZXJwcmludHgrOHVDcHg5ZGZBdnkwNHpJN09uQWNBc2Z3MEcwUnIyN2VJMk9PczFaVzhUVQ",
+        "macMessageCborB64": "uQADZGtpbmR4JXdvcmtfbGlzdC5pbnZpdGUucHJldmlld19hdXRoLm1lc3NhZ2VndmVyc2lvbgNkYm9kebkAAmdwYWNrYWdluQAIbHdvcmtfbGlzdF9pZHgkODg4ODg4ODgtODg4OC00ODg4LTg4ODgtODg4ODg4ODg4ODg4bW1lbWJlcnNoaXBfaWR4JDk5OTk5OTk5LTk5OTktNDk5OS04OTk5LTk5OTk5OTk5OTk5OWV0aXRsZXgjQXV0aGVudGljYXRlZCBjb21wYXRpYmlsaXR5IHByb2plY3RnaW52aXRlcrkAA2JpZHgkYWFhYWFhYWEtYWFhYS00YWFhLThhYWEtYWFhYWFhYWFhYWFhZG5hbWVzQ29tcGF0aWJpbGl0eSBPd25lcmVlbWFpbHFvd25lckBleGFtcGxlLmNvbWlpc3N1ZWRfYXR4GDIwMjYtMDctMjVUMTI6MDA6MDAuMDAwWmpleHBpcmVzX2F09nRyZXNlcnZhdGlvbl9yZXZpc2lvbghua2V5X2NvbW1pdG1lbnR4K1VNLzlheDRnQjRhR291TksxMytUd2RGWStvaW1MRmNraGp3a3pCeUtEVTBocHJvdG9jb2y5AAZ3aW52aXRlX3Byb3RvY29sX3ZlcnNpb24CZHJvbGVmbWVtYmVyb2ludml0ZXJfdXNlcl9pZHgkYWFhYWFhYWEtYWFhYS00YWFhLThhYWEtYWFhYWFhYWFhYWFhdmludml0ZXJfa2V5X2dlbmVyYXRpb24Ed2ludml0ZXJfa2V5X2ZpbmdlcnByaW50eCtWOWVmc28ra0c4RmxSekdWdnhldVFGNldSSkMydmFlbjBrNE4wN08yczIweBlyZWNpcGllbnRfa2V5X2ZpbmdlcnByaW50eCs4dUNweDlkZkF2eTA0ekk3T25BY0FzZncwRzBScjI3ZUkyT09zMVpXOFRV",
+        "macB64": "d0hM4FDDuXnNMG1TtGeXz543TfSvqBhRFo8n7lpAjQg"
+      }
     }
   },
   "transparency": {

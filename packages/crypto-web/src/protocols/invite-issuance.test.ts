@@ -10,7 +10,9 @@ import {
 } from '../runtime/hpke'
 import type { StrongBoxBridge } from '../runtime/strong-box'
 import {
+  INVITE_PREVIEW_AUTH_VERSION,
   buildInvitePreviewAuthMessageFromPackageBody,
+  deriveInviteKeyCommitment,
   verifyInvitePreviewAuthenticator,
   type InvitePreviewAuthenticator,
 } from '../trust/invite-auth'
@@ -81,6 +83,7 @@ describe('invite issuance protocol', () => {
       expiresAt: null,
       inviteKeyProof: proof,
       inviteProtocolVersion: 2,
+      inviteAuthenticatorVersion: INVITE_PREVIEW_AUTH_VERSION,
       reservationRevision: 7,
       dependencies: {
         now: () => FIXED_NOW,
@@ -94,6 +97,7 @@ describe('invite issuance protocol', () => {
       membershipId: 'membership-123',
       expiresAt: null,
       inviteProtocolVersion: 2,
+      inviteAuthenticatorVersion: INVITE_PREVIEW_AUTH_VERSION,
       reservationRevision: 7,
       inviteKeyProof: proof,
     })
@@ -136,8 +140,14 @@ describe('invite issuance protocol', () => {
         membership_id: 'membership-123',
         reservation_revision: 8,
         expires_at: null,
+        key_commitment: encodeBase64(await deriveInviteKeyCommitment({
+          listKey,
+          workListId: 'list-123',
+          membershipId: 'membership-123',
+        })),
       },
     })
+    expect(invitePackage.body.authenticator.version).toBe(INVITE_PREVIEW_AUTH_VERSION)
     const authMessage = buildInvitePreviewAuthMessageFromPackageBody({
       signedBody: invitePackage.body,
       role: 'member',
@@ -248,7 +258,7 @@ describe('invite issuance protocol', () => {
         fingerprint: async () => new Uint8Array(32).fill(6),
         createAuthenticator: async () => ({
           kind: 'work_list.invite.preview_auth',
-          version: 2,
+          version: 3,
           body: {
             scheme: 'x25519-hkdf-sha256-hmac-sha256',
             inviter_user_id: 'owner',
