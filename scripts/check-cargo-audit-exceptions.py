@@ -12,7 +12,14 @@ import tomllib
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 POLICY_PATH = Path(__file__).with_name("cargo-audit-exceptions.json")
 CRYPTO = "RUSTSEC-2026-0387"
-ZIP = {"RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429"}
+ZIP = {
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
+}
 SQLITE = "RUSTSEC-2026-0459"
 SQLITE_CRATES = {"libsqlite3-sys", "rusqlite", "sqlx-sqlite"}
 SQLITE_ROUTES = {

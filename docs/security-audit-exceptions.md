@@ -1,13 +1,16 @@
 # Temporary cargo-audit applicability exceptions
 
-Reviewed 2026-10-25; ZIP applicability rechecked 2026-11-02; SQLite lock entry
-reviewed 2026-11-14; expires 2026-11-25. Follow-ups: `worklist-oule` (OPAQUE
+Reviewed 2026-10-25; ZIP applicability rechecked 2026-11-02 and 2026-11-17;
+SQLite lock entry reviewed 2026-11-14; expires 2026-11-25. Follow-ups: `worklist-oule` (OPAQUE
 dependencies), `worklist-3io4` (DOCX dependencies), and `worklist-rm1z` (sqlx
 SQLite lock entry).
 
 These advisories remain in the lockfiles. The exceptions concern operations
 unused by this application; they do not claim that the dependencies are fixed.
-All audit jobs retain `cargo audit --deny warnings` and first run
+All audit jobs run `cargo audit --deny unsound --deny yanked`, so every
+vulnerability and every unsound or yanked crate fails the build. Unmaintained
+notices (currently `chrono` and `chrono-tz`) are reported without failing it,
+because they describe maintenance status rather than a known flaw. Each job first runs
 `scripts/check-cargo-audit-exceptions.py`. The guard checks the expiry, exact
 ignore list, registry checksums, incoming dependency paths, OPAQUE cipher suite
 declarations, the reviewed DOCX reader, and that no root manifest enables
@@ -60,6 +63,23 @@ existing checksum, call-site, source-hash, and expiry guards apply unchanged to
 this additional extraction-only advisory. There is no patched release of
 `undocx` or `rs-docx` available at the review date; their replacement remains
 tracked in `worklist-3io4`.
+
+The November 17 review covers two reader findings, fixed in `zip` 9.0.0 and
+9.0.5, that the pinned upstream releases cannot adopt:
+
+- [RUSTSEC-2026-0545](https://rustsec.org/advisories/RUSTSEC-2026-0545.html):
+  the streaming reader (`read_zipfile_from_stream` / `ZipStreamReader`) can
+  report an entry under a local-header name that differs from the central
+  directory. Neither `undocx` nor `rs-docx` calls the streaming reader; both
+  open a `ZipArchive`, which resolves names from the central directory.
+  (`rs-docx`'s optional `async` reader uses `async_zip`, and that feature is
+  not enabled.)
+- [RUSTSEC-2026-0548](https://rustsec.org/advisories/RUSTSEC-2026-0548.html):
+  AES-encrypted entries can be returned without their authentication code
+  being checked. `zip 2.6.1` has `aes-crypto` enabled through `undocx`'s
+  default features, but both crates read entries only with `by_name`, which
+  refuses an encrypted entry with `PASSWORD_REQUIRED` before decrypting; no
+  `*_decrypt` API is called. `zip 4.6.1` is built without AES support.
 
 The separate zstd findings are fixed by upgrading the OSS lockfile to `zstd
 0.13.4`, `zstd-safe 7.4.0`, and `zstd-sys 2.1.2`. They have no audit exception.

@@ -175,7 +175,7 @@ cargo run -p sealtask-client-crypto --example generate_compat_fixtures -- --chec
 bun install --frozen-lockfile
 bun run check:crypto-web
 bun run --cwd packages/crypto-web test:browser
-cargo audit --deny warnings --file Cargo.lock
+cargo audit --deny unsound --deny yanked --file Cargo.lock
 cargo run -p sealtask -- --help
 cargo run -p sealtask -- auth unlock --password-stdin
 cargo run -p sealtask -- auth keychain store --password-stdin

@@ -69,7 +69,7 @@ jobs:
           python3 scripts/check-cargo-audit-exceptions.py --scope oss
 
       - name: Audit dependencies
-        run: cargo audit --deny warnings --file Cargo.lock
+        run: cargo audit --deny unsound --deny yanked --file Cargo.lock
 
       - name: Check formatting
         run: cargo fmt --all --check
