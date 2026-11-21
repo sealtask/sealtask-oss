@@ -13,6 +13,7 @@ import {
   sectionMoveAudit,
   taskContentChangeAudit,
   taskUpdateAudit,
+  taskCompletionAudit,
 } from './audit'
 
 const decoder = new TextDecoder()
@@ -179,6 +180,47 @@ describe('audit protocol', () => {
       ),
     ).toBeNull()
   })
+  it.each([
+    [
+      'complete',
+      'audit.task_completion',
+      'features.audit.narratives.taskCompleted',
+      'set',
+      'Marked task "Ship safely" done',
+    ],
+    [
+      'reopen',
+      'audit.task_completion',
+      'features.audit.narratives.taskReopened',
+      'clear',
+      'Reopened task "Ship safely"',
+    ],
+  ] as const)(
+    'models %s as a topology-independent completion operation',
+    (intent, kind, narrativeKey, changeKind, narrative) => {
+      expect(
+        createAuditPatchSemantics(
+          taskCompletionAudit({ taskTitle: 'Ship safely', intent }),
+        ),
+      ).toEqual({
+        fields: [
+          { field: 'sectionId', changeKind: 'update' },
+          { field: 'isCompleted', changeKind },
+        ],
+        envelope: {
+          kind,
+          version: 2,
+          body: {
+            narrativeKey,
+            narrativeOptions: { title: 'Ship safely' },
+            // Released clients without these descriptor keys render this text instead.
+            narrative,
+          },
+        },
+        payloadVersion: 1,
+      })
+    },
+  )
 
   it('encrypts, proves, and decrypts audit envelopes with audit-patch context', async () => {
     const contexts: string[] = []
