@@ -46,6 +46,11 @@ export type SectionMoveContext = {
   toSectionName: string | null
 }
 
+export type TaskCompletionContext = {
+  taskTitle: string
+  intent: 'complete' | 'reopen'
+}
+
 export type DueDateChangeContext = {
   taskTitle: string
   oldDueAt: string | null
@@ -105,6 +110,7 @@ export type TaskReferenceSchemeContext = Record<string, never>
 export type TaskUpdateAuditOperation =
   | { type: 'task.priority'; context: PriorityChangeContext }
   | { type: 'task.moved'; context: SectionMoveContext }
+  | { type: 'task.completion'; context: TaskCompletionContext }
   | { type: 'task.dueDate'; context: DueDateChangeContext }
   | { type: 'task.details'; context: DetailsChangeContext }
   | { type: 'checklist.toggled'; context: ChecklistContext }
@@ -160,6 +166,7 @@ export const AUDIT_KINDS = {
   'task.updated': 'audit.task_updated',
   'task.priority': 'audit.priority',
   'task.moved': 'audit.section_move',
+  'task.completion': 'audit.task_completion',
   'task.dueDate': 'audit.due_date',
   'task.archived': 'audit.archived',
   'task.unarchived': 'audit.unarchived',
@@ -279,6 +286,13 @@ export function buildNarrativeDescriptor(
       return buildPriorityNarrativeDescriptor(operation.context)
     case 'task.moved':
       return buildMoveNarrativeDescriptor(operation.context)
+    case 'task.completion':
+      return descriptor(
+        operation.context.intent === 'complete'
+          ? 'features.audit.narratives.taskCompleted'
+          : 'features.audit.narratives.taskReopened',
+        { title: operation.context.taskTitle },
+      )
     case 'task.dueDate':
       return buildDueDateNarrativeDescriptor(operation.context)
     case 'task.archived':
@@ -388,6 +402,7 @@ export function createAuditPatchSemantics(
   if (!shouldGenerateAudit(operation)) return null
 
   const narrative = buildNarrativeDescriptor(operation)
+  const fallbackNarrative = buildFallbackNarrative(operation)
   return {
     fields: buildFieldsArray(operation),
     envelope: {
@@ -396,10 +411,24 @@ export function createAuditPatchSemantics(
       body: {
         narrativeKey: narrative.key,
         narrativeOptions: narrative.options,
+        ...(fallbackNarrative === null ? {} : { narrative: fallbackNarrative }),
       },
     },
     payloadVersion: 1,
   }
+}
+
+/**
+ * Clients render only the descriptor keys they shipped with and otherwise read the plain-text
+ * `narrative`. Keys introduced after already-released clients carry an English fallback so those
+ * clients still name the task instead of showing a generic activity line.
+ */
+function buildFallbackNarrative(operation: AuditOperation): string | null {
+  if (operation.type !== 'task.completion') return null
+  const title = operation.context.taskTitle
+  return operation.context.intent === 'complete'
+    ? `Marked task "${title}" done`
+    : `Reopened task "${title}"`
 }
 
 export async function encryptAuditEnvelope(params: {
@@ -555,6 +584,12 @@ export function sectionMoveAudit(
   context: SectionMoveContext,
 ): TaskUpdateAuditOperation {
   return { type: 'task.moved', context }
+}
+
+export function taskCompletionAudit(
+  context: TaskCompletionContext,
+): AuditOperation {
+  return { type: 'task.completion', context }
 }
 
 export function dueDateChangeAudit(
@@ -920,6 +955,15 @@ function buildFieldsArray(
     case 'task.moved':
     case 'work_list.task_moved':
       return [{ field: 'sectionId', changeKind: 'update' }]
+    case 'task.completion':
+      return [
+        { field: 'sectionId', changeKind: 'update' },
+        {
+          field: 'isCompleted',
+          changeKind:
+            operation.context.intent === 'complete' ? 'set' : 'clear',
+        },
+      ]
     case 'task.dueDate':
       return [
         {
