@@ -80,10 +80,8 @@ Legacy v1 statements are available only through
 successor. Current and historical ordinary verification, current-proof
 ingestion, and invitation acceptance reject a legacy target. Likewise,
 ordinary acceptance requires a modern invitation whose sender authenticator
-verifies; decryptability alone is insufficient. A v3 authenticator also
-requires its signed `key_commitment` to match the project key delivered in the
-recipient envelope. Issuance emits v2 by default until every deployed reader
-verifies v3.
+(v3) verifies and whose signed `key_commitment` matches the project key
+delivered in the recipient envelope; decryptability alone is insufficient.
 
 `TransparencyClient` requires both a `TransparencyIdentityStore` and one of:
 

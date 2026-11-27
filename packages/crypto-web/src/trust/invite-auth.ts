@@ -16,8 +16,8 @@ export const INVITE_PREVIEW_AUTH_KIND = 'work_list.invite.preview_auth'
 export const LEGACY_INVITE_PREVIEW_AUTH_VERSION = 1
 /**
  * Authenticates package metadata but not the project key delivered beside it.
- * First-party clients still issue this version until every deployed reader
- * verifies version three (worklist-cyy7 rollout phase one).
+ * Verification remains available for compatibility vectors, but invitation
+ * acceptance treats this version as legacy.
  */
 export const KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION = 2
 /**
@@ -25,13 +25,6 @@ export const KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION = 2
  * HPKE-delivered project key to the sender-authenticated package.
  */
 export const INVITE_PREVIEW_AUTH_VERSION = 3
-/**
- * Authenticator version that issuance emits when the caller does not choose
- * one. It stays at version two so recipients still running a client that
- * predates version three can verify new invitations; the next release switches
- * issuance to version three and stops accepting earlier versions.
- */
-export const ISSUED_INVITE_PREVIEW_AUTH_VERSION = KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
 export const INVITE_PREVIEW_AUTH_SCHEME = 'x25519-hkdf-sha256-hmac-sha256'
 export const INVITE_KEY_COMMITMENT_KIND = 'work_list.invite.key_commitment'
 export const INVITE_KEY_COMMITMENT_VERSION = 1
@@ -61,10 +54,10 @@ export type InvitePreviewAuthenticator = {
   }
 }
 
-/** Authenticator versions that issuance can emit. */
-export type IssuableInvitePreviewAuthenticatorVersion =
-  | typeof KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION
-  | typeof INVITE_PREVIEW_AUTH_VERSION
+/** The only authenticator new invitations carry: it signs `key_commitment`. */
+export type KeyCommittingInvitePreviewAuthenticator = InvitePreviewAuthenticator & {
+  version: typeof INVITE_PREVIEW_AUTH_VERSION
+}
 
 export type InvitePreviewAuthSignedBody = Readonly<Record<string, unknown>>
 
@@ -218,17 +211,12 @@ export async function createInvitePreviewAuthenticator(params: {
   message: InvitePreviewAuthMessage
   inviterAuth: InvitePreviewAuthenticatorInput
   recipientPublicKey: Uint8Array
-  version?: IssuableInvitePreviewAuthenticatorVersion
-}): Promise<InvitePreviewAuthenticator> {
-  const version = params.version ?? ISSUED_INVITE_PREVIEW_AUTH_VERSION
+}): Promise<KeyCommittingInvitePreviewAuthenticator> {
   const inviterUserId = packageBodyInviterUserId(params.message)
   if (!inviterUserId) {
     throw new Error('Invite preview authentication requires an inviter user id.')
   }
-  if (
-    version === INVITE_PREVIEW_AUTH_VERSION
-    && !isBase64OfLength(params.message.packageBody.key_commitment, KEY_COMMITMENT_BYTES)
-  ) {
+  if (!isBase64OfLength(params.message.packageBody.key_commitment, KEY_COMMITMENT_BYTES)) {
     throw new Error('Invite preview authentication requires a project-key commitment.')
   }
   if (
@@ -251,11 +239,11 @@ export async function createInvitePreviewAuthenticator(params: {
     inviterKeyGeneration: params.inviterAuth.generation,
     inviterKeyFingerprintB64,
     recipientKeyFingerprintB64,
-  }, version)
+  }, INVITE_PREVIEW_AUTH_VERSION)
 
   return {
     kind: INVITE_PREVIEW_AUTH_KIND,
-    version,
+    version: INVITE_PREVIEW_AUTH_VERSION,
     body: {
       scheme: INVITE_PREVIEW_AUTH_SCHEME,
       inviter_user_id: inviterUserId,

@@ -617,7 +617,6 @@ describe('Rust/browser crypto compatibility corpus', () => {
         generation: vector.inviterKeyGeneration,
       },
       recipientPublicKey,
-      version: INVITE_PREVIEW_AUTH_VERSION,
     })
     expect(currentAuthenticator.version).toBe(INVITE_PREVIEW_AUTH_VERSION)
     expect(currentAuthenticator.body.mac).toBe(v3.authenticator.macB64)
@@ -628,20 +627,6 @@ describe('Rust/browser crypto compatibility corpus', () => {
       recipientPublicKey,
       inviterPublicKey,
     })).resolves.toBe(true)
-
-    // Until every deployed reader verifies version three, issuance without an
-    // explicit version still reproduces the Rust version-two MAC.
-    const issuedAuthenticator = await createInvitePreviewAuthenticator({
-      message,
-      inviterAuth: {
-        privateKey: inviterPrivateKey,
-        publicKey: inviterPublicKey,
-        generation: vector.inviterKeyGeneration,
-      },
-      recipientPublicKey,
-    })
-    expect(issuedAuthenticator.version).toBe(KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION)
-    expect(issuedAuthenticator.body.mac).toBe(vector.v2.macB64)
   })
 
   it('matches transparency digests, inclusion proof, and consistency proof', async () => {

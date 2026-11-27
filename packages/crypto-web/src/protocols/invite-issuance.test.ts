@@ -83,7 +83,6 @@ describe('invite issuance protocol', () => {
       expiresAt: null,
       inviteKeyProof: proof,
       inviteProtocolVersion: 2,
-      inviteAuthenticatorVersion: INVITE_PREVIEW_AUTH_VERSION,
       reservationRevision: 7,
       dependencies: {
         now: () => FIXED_NOW,

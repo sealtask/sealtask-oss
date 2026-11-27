@@ -7,7 +7,6 @@ import { deriveInviteKeyPair } from '../protocols/invite-key'
 import {
   INVITE_KEY_COMMITMENT_KIND,
   INVITE_PREVIEW_AUTH_VERSION,
-  ISSUED_INVITE_PREVIEW_AUTH_VERSION,
   KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION,
   LEGACY_INVITE_PREVIEW_AUTH_VERSION,
   buildInvitePreviewAuthMessageFromPackageBody,
@@ -73,23 +72,6 @@ describe('invite preview authenticator wire protocol', () => {
     const authenticator = await signForRecipient(message)
 
     expect(authenticator.version).toBe(INVITE_PREVIEW_AUTH_VERSION)
-    await expect(verifyAsRecipient(message, authenticator)).resolves.toBe(true)
-  })
-
-  it('issues the key-unbound version by default until every reader verifies version three', async () => {
-    const message = requireMessage({ keyCommitment: undefined })
-    const authenticator = await createInvitePreviewAuthenticator({
-      message,
-      inviterAuth: {
-        privateKey: inviter.privateKey.slice(),
-        publicKey: inviter.publicKey.slice(),
-        generation: 4,
-      },
-      recipientPublicKey: recipient.publicKey.slice(),
-    })
-
-    expect(ISSUED_INVITE_PREVIEW_AUTH_VERSION).toBe(KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION)
-    expect(authenticator.version).toBe(KEY_UNBOUND_INVITE_PREVIEW_AUTH_VERSION)
     await expect(verifyAsRecipient(message, authenticator)).resolves.toBe(true)
   })
 
@@ -248,7 +230,6 @@ function signForRecipient(message: InvitePreviewAuthMessage) {
       generation: 4,
     },
     recipientPublicKey: recipient.publicKey.slice(),
-    version: INVITE_PREVIEW_AUTH_VERSION,
   })
 }
 
