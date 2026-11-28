@@ -127,6 +127,8 @@ export type InviteMemberPayload<InviteKeyProof = unknown> = {
   payloadBindingKey: string
   inviteKeyProof: InviteKeyProof
   inviteProtocolVersion: InviteProtocolVersion
+  /** A pre-bridge API rejects this mode before storing the encrypted package. */
+  issuanceMode: 'issueKeyCommitting' | 'issueV2KeyCommitting'
   /**
    * Declares that the package carries a key-committing authenticator. The API
    * rejects final issuance without it; recipients verify the commitment
@@ -339,6 +341,7 @@ export async function createInvitePayloadFromPreparedMetadata<
     payloadBindingKey: params.bindingKeyB64,
     inviteKeyProof: params.inviteKeyProof,
     inviteProtocolVersion,
+    issuanceMode: inviteProtocolVersion === 2 ? 'issueV2KeyCommitting' : 'issueKeyCommitting',
     inviteAuthenticatorVersion: INVITE_PREVIEW_AUTH_VERSION,
     ...(reservationRevision === undefined
       ? {}

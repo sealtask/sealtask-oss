@@ -96,6 +96,7 @@ describe('invite issuance protocol', () => {
       membershipId: 'membership-123',
       expiresAt: null,
       inviteProtocolVersion: 2,
+      issuanceMode: 'issueV2KeyCommitting',
       inviteAuthenticatorVersion: INVITE_PREVIEW_AUTH_VERSION,
       reservationRevision: 7,
       inviteKeyProof: proof,
