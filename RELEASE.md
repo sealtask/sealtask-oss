@@ -17,15 +17,21 @@ private master
   -> registry install + release/asset/attestation verification
 ```
 
-The seven crates are always versioned and published together in this order:
+The eight crates are always versioned and published together in this order:
 
-1. `sealtask-client-core`
-2. `sealtask-client-auth`
-3. `sealtask-client-crypto`
-4. `sealtask-client-api`
-5. `sealtask-client-runtime`
-6. `sealtask-agent`
-7. `sealtask`
+1. `sealtask-strong-box`
+2. `sealtask-client-core`
+3. `sealtask-client-auth`
+4. `sealtask-client-crypto`
+5. `sealtask-client-api`
+6. `sealtask-client-runtime`
+7. `sealtask-agent`
+8. `sealtask`
+
+`sealtask-strong-box` is the published form of the StrongBox fork in
+`crates/strong-box` (its library is still named `strong_box`). The published
+client crates cannot depend on a path-only crate, so the fork joins the
+lockstep graph instead of the upstream `strong-box` release.
 
 ## Steady-state procedure
 
@@ -45,7 +51,7 @@ The seven crates are always versioned and published together in this order:
    merge is the solo-maintainer release approval. An explicit approval on the
    final PR head is also accepted when GitHub offers that action. Keep
    auto-merge disabled.
-5. Confirm the public **Release** workflow finishes. It must publish all seven
+5. Confirm the public **Release** workflow finishes. It must publish all eight
    exact crate archives, install the registry copies of `sealtask` and
    `sealtask-agent`, create an immutable GitHub Release, and verify every
    downloaded asset and attestation.
@@ -175,6 +181,21 @@ before ownership exists:
    public release jobs. Checksum reconciliation makes already-published crates
    safe to resume.
 
+The first `sealtask-strong-box` publication follows the same bounded
+bootstrap. The bootstrap workflow accepts `v0.6.0` for it, the release expected
+to carry the curve25519-dalek 5 upgrade; if that release lands under another
+version, update the allowlist in `bootstrap-crates.yml` first. The publisher
+reaches the unowned name before any client crate, so a failed OIDC publish
+leaves nothing half-published:
+
+1. Let the ordinary public **Release** run stop at `sealtask-strong-box`.
+2. Recreate the short-lived `CRATES_IO_BOOTSTRAP_TOKEN` in the reviewed
+   `crates-io-bootstrap` environment and run **Bootstrap crates.io ownership**
+   with that release tag and the usual confirmation phrase.
+3. Configure the `release.yml` trusted publisher for `sealtask-strong-box`,
+   revoke the bootstrap token, delete the environment secret, and rerun the
+   failed public release jobs.
+
 Every subsequent release uses OIDC and needs no crates.io token.
 
 ## Retry and recovery rules
@@ -246,7 +267,7 @@ their actual crates.io archives. An unpublished crate is an initial release
 and joins the shared version group. Git-only baselines cannot support that
 transition with our shared tags: a tag such as `v0.4.0` can exist before a new
 crate such as `sealtask-agent` was added. Registry baselines also avoid packaging
-the unpublished StrongBox browser-WASM packages. Release-plz only prepares
+the unpublished `strong-box-wasm` browser package. Release-plz only prepares
 versions and changelogs; `publish-crates.yml` still owns publication.
 
 The offline release-preparation regression uses the pinned executable and local
@@ -255,7 +276,7 @@ then checks the next ordinary patch release. Both releases must keep the
 workspace version and exact internal dependency requirements in lockstep.
 
 After committing a release candidate in a temporary standalone checkout, this
-packages all seven archives without registry access or publication:
+packages all eight archives without registry access or publication:
 
 ```bash
 DRY_RUN=1 ./scripts/publish-crates.sh

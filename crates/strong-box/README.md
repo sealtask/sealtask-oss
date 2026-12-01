@@ -1,8 +1,12 @@
 # SealTask StrongBox fork
 
 This is SealTask's GPL-3.0-only fork of
-[`mpalmer/strong-box`](https://github.com/mpalmer/strong-box). It carries the
-WASM entropy hook required by the adjacent `strong-box-wasm` browser bindings.
+[`mpalmer/strong-box`](https://github.com/mpalmer/strong-box), published as
+`sealtask-strong-box` with the upstream library name `strong_box`. It carries
+the WASM entropy hook required by the adjacent `strong-box-wasm` browser
+bindings, stricter ciphertext framing checks, and the move to x25519-dalek 3
+(curve25519-dalek 5). Ciphertexts and keys stay compatible with upstream
+strong-box 0.5.1.
 The canonical SealTask source is published inside
 [`sealtask/sealtask-oss`](https://github.com/sealtask/sealtask-oss), and the
 production browser artifact is built directly from this directory.

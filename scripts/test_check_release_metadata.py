@@ -19,9 +19,10 @@ import check_release_metadata as checker
 VERSION = "1.2.3"
 
 DEPENDENCIES = {
+    "sealtask-strong-box": (),
     "sealtask-client-core": (),
     "sealtask-client-auth": ("sealtask-client-core",),
-    "sealtask-client-crypto": ("sealtask-client-core",),
+    "sealtask-client-crypto": ("sealtask-client-core", "sealtask-strong-box"),
     "sealtask-client-api": (
         "sealtask-client-auth",
         "sealtask-client-core",
@@ -44,6 +45,7 @@ DEPENDENCIES = {
         "sealtask-client-core",
         "sealtask-client-crypto",
         "sealtask-client-runtime",
+        "sealtask-strong-box",
     ),
 }
 
@@ -70,16 +72,11 @@ class ReleaseMetadataFixture:
         packages = [
             self._publishable_package(name) for name in checker.PUBLISH_ORDER
         ]
-        packages.extend(
-            (
-                self._unpublished_package(
-                    "strong-box", "crates/strong-box/Cargo.toml", "0.0.0-git"
-                ),
-                self._unpublished_package(
-                    "strong-box-wasm",
-                    "crates/strong-box-wasm/Cargo.toml",
-                    "0.1.0",
-                ),
+        packages.append(
+            self._unpublished_package(
+                "strong-box-wasm",
+                "crates/strong-box-wasm/Cargo.toml",
+                "0.1.0",
             )
         )
         self.metadata = {
@@ -170,16 +167,16 @@ class ReleaseMetadataValidationTests(unittest.TestCase):
         self.assertEqual(report.version, VERSION)
 
     def test_publishable_workspace_crates_are_an_exact_allowlist(self) -> None:
-        self.fixture.package("strong-box")["publish"] = None
+        self.fixture.package("strong-box-wasm")["publish"] = None
 
         self.assert_failure(
             "publishable workspace crates must be exactly "
             "[sealtask, sealtask-agent, sealtask-client-api, sealtask-client-auth, "
             "sealtask-client-core, sealtask-client-crypto, "
-            "sealtask-client-runtime]; "
+            "sealtask-client-runtime, sealtask-strong-box]; "
             "found [sealtask, sealtask-agent, sealtask-client-api, sealtask-client-auth, "
             "sealtask-client-core, sealtask-client-crypto, "
-            "sealtask-client-runtime, strong-box]"
+            "sealtask-client-runtime, sealtask-strong-box, strong-box-wasm]"
         )
 
     def test_each_release_crate_is_limited_to_crates_io(self) -> None:
@@ -195,7 +192,7 @@ class ReleaseMetadataValidationTests(unittest.TestCase):
 
         self.assert_failure(
             "publishable crates must share one workspace version; found "
-            "sealtask-client-core=1.2.3, sealtask-client-auth=1.2.3, "
+            "sealtask-strong-box=1.2.3, sealtask-client-core=1.2.3, sealtask-client-auth=1.2.3, "
             "sealtask-client-crypto=1.2.3, sealtask-client-api=1.2.4, "
             "sealtask-client-runtime=1.2.3, sealtask-agent=1.2.3, "
             "sealtask=1.2.3"

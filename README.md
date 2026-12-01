@@ -13,7 +13,7 @@ This repository contains the early public client surface for SealTask:
 - `sealtask-client-api`: typed HTTP client for the SealTask API
 - `sealtask-client-crypto`: client-side crypto helpers for sealed payloads and key derivation
 - `sealtask-client-runtime`: unlock-aware runtime that projects raw API responses into agent-facing decrypted models
-- `strong-box`: SealTask's GPL-3.0 StrongBox fork used by the browser engine
+- `sealtask-strong-box`: SealTask's GPL-3.0 StrongBox fork (library `strong_box`) used by the client crates and the browser engine
 - `strong-box-wasm`: the Rust-to-WASM bindings shipped in the SealTask browser client
 - `@sealtask/crypto-web`: the TypeScript browser runtime, encrypted payload
   protocols, and trust verification code used by the production SPA
@@ -143,7 +143,7 @@ crates/client-auth/     # auth, credentials, and session helpers
 crates/client-api/      # typed API client
 crates/client-crypto/   # client-side crypto and payload helpers
 crates/client-runtime/  # decrypted agent-facing runtime and read models
-crates/strong-box/       # StrongBox fork used by the browser WASM build
+crates/strong-box/       # StrongBox fork (sealtask-strong-box) used by the clients and WASM build
 crates/strong-box-wasm/  # browser WASM ABI and cryptographic bindings
 packages/crypto-web/     # production browser crypto and trust engine
 artifacts/strong-box-wasm/

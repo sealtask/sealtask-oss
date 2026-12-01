@@ -1,20 +1,30 @@
 [package]
-name = "strong-box"
-description = "Strong, ergonomic encryption for non-cryptographers"
-version = "0.0.0-git"
-authors = ["Matt Palmer <matt@hezmatt.org>"]
+# SealTask's fork of mpalmer/strong-box, published under its own name so the
+# published SealTask crates can depend on it. The library keeps the upstream
+# `strong_box` name, so `use strong_box::...` works unchanged.
+name = "sealtask-strong-box"
+description = "SealTask fork of strong-box: strong, ergonomic encryption for non-cryptographers"
+version.workspace = true
+authors = ["Matt Palmer <matt@hezmatt.org>", "SealTask contributors"]
 license = "GPL-3.0-only"
 homepage = "https://github.com/mpalmer/strong-box"
 repository = "https://github.com/sealtask/sealtask-oss"
-publish = false
+readme = "README.md"
+keywords = ["sealtask", "encryption", "crypto"]
+categories = ["cryptography"]
+publish = ["crates-io"]
 edition = "2024"
 # Remember: changing this is a breaking change (and requires updating CI configs, too)
 rust-version = "1.85"
 
 include = [
 	"/LICENCE",
+	"/README.md",
 	"/src/*.rs",
 ]
+
+[lib]
+name = "strong_box"
 
 [lints]
 workspace = true
@@ -36,8 +46,10 @@ typenum = "1.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rand = "0.10"
-x25519-dalek = { version = "2.0", features = ["static_secrets", "getrandom"] }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 
 [dev-dependencies]
+base64.workspace = true
+serde_json.workspace = true
 tracing-subscriber = "0.3"
 tracing-tree = "0.4"

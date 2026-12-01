@@ -35,15 +35,19 @@ use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 #[cfg(unix)]
 use cap_std::fs::{DirBuilder, DirBuilderExt as _};
 use chrono::{DateTime, Utc};
-use generic_array::{ArrayLength, GenericArray};
 use opaque_ke::{
     CipherSuite, ClientLogin, ClientLoginFinishParameters, ClientLoginStartResult,
-    CredentialResponse, Identifiers, Ristretto255, errors::InternalError,
-    key_exchange::tripledh::TripleDh, ksf::Ksf,
+    CredentialResponse, Identifiers, Ristretto255,
+    errors::InternalError,
+    hybrid_array::{Array, ArraySize},
+    key_exchange::tripledh::TripleDh,
+    ksf::Ksf,
 };
-use rand_core::OsRng;
+use opaque_sha2::Sha512;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256, Sha512};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -1232,11 +1236,8 @@ impl Default for ClientKsf {
 }
 
 impl Ksf for ClientKsf {
-    fn hash<L: ArrayLength<u8>>(
-        &self,
-        input: GenericArray<u8, L>,
-    ) -> Result<GenericArray<u8, L>, InternalError> {
-        let mut output = GenericArray::default();
+    fn hash<L: ArraySize>(&self, input: Array<u8, L>) -> Result<Array<u8, L>, InternalError> {
+        let mut output = Array::default();
         self.argon
             .hash_password_into(&input, &[0; argon2::RECOMMENDED_SALT_LEN], &mut output)
             .map_err(|_| InternalError::KsfError)?;
@@ -1686,10 +1687,16 @@ fn set_config_dir_permissions(_dir: &Path) -> PublicResult<()> {
     Ok(())
 }
 
+/// Operating-system randomness in the infallible `CryptoRng` form opaque-ke
+/// takes. Like the previous `rand_core::OsRng`, it panics if the OS fails.
+fn opaque_rng() -> UnwrapErr<SysRng> {
+    UnwrapErr(SysRng)
+}
+
 pub fn opaque_login_start(
     password: &str,
 ) -> PublicResult<(ClientLogin<ClientCipherSuite>, String)> {
-    let mut rng = OsRng;
+    let mut rng = opaque_rng();
     let ClientLoginStartResult { message, state } =
         ClientLogin::<ClientCipherSuite>::start(&mut rng, password.as_bytes())
             .map_err(|err| PublicError::crypto(format!("OPAQUE login start failed: {err}")))?;
@@ -1715,7 +1722,7 @@ pub fn opaque_login_finish_with_export_key(
     password: &str,
     server_response_b64: &str,
 ) -> PublicResult<OpaqueLoginFinish> {
-    let mut rng = OsRng;
+    let mut rng = opaque_rng();
     let server_bytes = decode_bytes(server_response_b64)?;
     let credential_response = CredentialResponse::<ClientCipherSuite>::deserialize(&server_bytes)
         .map_err(|err| {
@@ -2543,7 +2550,7 @@ mod tests {
         const EMAIL: &str = "opaque-export@example.test";
         const PASSWORD: &str = "correct horse battery staple";
 
-        let mut rng = OsRng;
+        let mut rng = opaque_rng();
         let setup = ServerSetup::<ClientCipherSuite>::new(&mut rng);
         let registration =
             ClientRegistration::<ClientCipherSuite>::start(&mut rng, PASSWORD.as_bytes())
@@ -2643,7 +2650,7 @@ mod tests {
         )
         .expect("deserialize credential request");
         let login = ServerLogin::<ClientCipherSuite>::start(
-            &mut OsRng,
+            &mut opaque_rng(),
             &setup,
             Some(password_file),
             credential_request,

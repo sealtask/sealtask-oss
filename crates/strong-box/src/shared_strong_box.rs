@@ -1,4 +1,4 @@
-use secrecy::{ExposeSecret as _, SecretBox, SecretSlice};
+use secrecy::SecretSlice;
 use x25519_dalek::{EphemeralSecret, PublicKey, SharedSecret, StaticSecret};
 
 use super::{Error, Key, StaticStrongBox, StrongBox};
@@ -7,9 +7,16 @@ const PRIVATE_KEY: u8 = 0;
 const PUBLIC_KEY: u8 = 1;
 
 pub struct SharedStrongBoxKey {
-	key: Option<SecretBox<StaticSecret>>,
+	// x25519-dalek 3 dropped `Zeroize` from `StaticSecret`, so it can no longer
+	// sit in a `SecretBox`. It wipes itself on drop instead (asserted below).
+	key: Option<Box<StaticSecret>>,
 	public: PublicKey,
 }
+
+const _: () = {
+	fn assert_zeroize_on_drop<T: secrecy::zeroize::ZeroizeOnDrop>() {}
+	let _ = assert_zeroize_on_drop::<StaticSecret>;
+};
 
 impl std::fmt::Debug for SharedStrongBoxKey {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> Result<(), std::fmt::Error> {
@@ -27,7 +34,7 @@ impl SharedStrongBoxKey {
 	fn new_from_key(key: StaticSecret) -> Self {
 		SharedStrongBoxKey {
 			public: (&key).into(),
-			key: Some(SecretBox::new(Box::new(key))),
+			key: Some(Box::new(key)),
 		}
 	}
 
@@ -39,15 +46,13 @@ impl SharedStrongBoxKey {
 	}
 
 	fn diffie_hellman(&self, pubkey: &PublicKey) -> Option<SharedSecret> {
-		self.key
-			.as_ref()
-			.map(|k| k.expose_secret().diffie_hellman(pubkey))
+		self.key.as_ref().map(|k| k.diffie_hellman(pubkey))
 	}
 
 	pub fn private(&self) -> Option<SecretSlice<u8>> {
 		self.key.as_ref().map(|k| {
 			let mut v = vec![PRIVATE_KEY];
-			v.extend_from_slice(k.expose_secret().as_bytes());
+			v.extend_from_slice(k.as_bytes());
 			v.into()
 		})
 	}

@@ -16,6 +16,27 @@ SPEC.loader.exec_module(manifest)
 
 
 class StrongBoxWasmManifestTests(unittest.TestCase):
+    def test_package_metadata_resolves_a_workspace_inherited_version(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            oss_dir = Path(directory)
+            (oss_dir / "Cargo.toml").write_text(
+                '[workspace]\n[workspace.package]\nversion = "4.5.6"\n',
+                encoding="utf-8",
+            )
+            (oss_dir / "crates/package").mkdir(parents=True)
+            (oss_dir / "crates/package/Cargo.toml").write_text(
+                '[package]\nname = "package"\nversion.workspace = true\n',
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(manifest, "OSS_DIR", oss_dir):
+                result = manifest.package_metadata("crates/package/Cargo.toml")
+
+        self.assertEqual(
+            result,
+            {"name": "package", "version": "4.5.6", "path": "crates/package"},
+        )
+
     def test_expected_manifest_reads_the_canonical_rust_toolchain(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             oss_dir = Path(directory)
