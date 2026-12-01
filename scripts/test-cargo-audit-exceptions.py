@@ -25,8 +25,10 @@ class AuditExceptionTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.workspace = Path(self.temp.name)
         self.policy = json.loads(GUARD.POLICY_PATH.read_text())
-        paths = ["Cargo.toml", "Cargo.lock", ".cargo/audit.toml",
+        paths = ["Cargo.toml", "Cargo.lock", ".cargo/audit.toml", "rust-toolchain.toml",
                  self.policy["docx_reader"]["path"]]
+        paths += [path.relative_to(OSS).as_posix()
+                  for path in sorted((OSS / ".github/workflows").glob("*.yml"))]
         paths += [key.split(":")[0] for key in self.policy["scopes"]["oss"]["suites"]]
         for relative in paths:
             destination = self.workspace / relative
@@ -112,6 +114,55 @@ class AuditExceptionTests(unittest.TestCase):
         path = self.workspace / ".cargo/audit.toml"
         path.write_text(path.read_text().replace("ignore = [", 'ignore = ["RUSTSEC-2026-0000",'))
         with self.assertRaisesRegex(ValueError, "unreviewed audit ignore list"):
+            GUARD.check(self.workspace, "oss", REVIEW_DATE)
+
+    def add_dalek_version(self, version):
+        # With two versions in the lock, Cargo qualifies references by version.
+        for package in self.packages:
+            package["dependencies"] = [
+                "curve25519-dalek 4.1.3" if dependency == "curve25519-dalek" else dependency
+                for dependency in package.get("dependencies", [])
+            ]
+        self.packages.append({"name": "curve25519-dalek", "version": version})
+
+    def test_unpatched_dalek_version_fails(self):
+        self.add_dalek_version("4.1.2")
+        self.reject_lock(self.packages, "unreviewed affected version")
+
+    def test_patched_dalek_version_passes(self):
+        self.add_dalek_version("5.1.0")
+        GUARD.check_lock(self.packages, "oss", self.policy, self.version)
+
+    def test_substituted_dalek_source_fails(self):
+        next(p for p in self.packages if p["name"] == "curve25519-dalek")["checksum"] = "0" * 64
+        self.reject_lock(self.packages, "reviewed registry source")
+
+    def test_nightly_toolchain_fails(self):
+        path = self.workspace / "rust-toolchain.toml"
+        source = path.read_text()
+        self.assertIn('channel = "1.', source)
+        path.write_text(source.replace('channel = "1.', 'channel = "nightly-2026-11-01" # 1.', 1))
+        with self.assertRaisesRegex(ValueError, "RUSTSEC-2026-0620"):
+            GUARD.check(self.workspace, "oss", REVIEW_DATE)
+
+    def test_dalek_backend_cfg_fails(self):
+        path = self.workspace / ".cargo/config.toml"
+        path.write_text('[build]\nrustflags = ["--cfg", "curve25519_dalek_backend=\\"simd\\""]\n')
+        with self.assertRaisesRegex(ValueError, "curve25519_dalek_backend"):
+            GUARD.check(self.workspace, "oss", REVIEW_DATE)
+
+    def test_rustc_bootstrap_in_workflow_fails(self):
+        path = next(iter(sorted((self.workspace / ".github/workflows").glob("*.yml"))))
+        path.write_text(path.read_text() + "\nenv:\n  RUSTC_BOOTSTRAP: 1\n")
+        with self.assertRaisesRegex(ValueError, "RUSTC_BOOTSTRAP"):
+            GUARD.check(self.workspace, "oss", REVIEW_DATE)
+
+    def test_non_stable_workflow_toolchain_fails(self):
+        path = self.workspace / ".github/workflows/ci.yml"
+        source = path.read_text()
+        self.assertIn("toolchain: 1.", source)
+        path.write_text(source.replace("toolchain: 1.", "toolchain: beta # 1.", 1))
+        with self.assertRaisesRegex(ValueError, "not a pinned stable release"):
             GUARD.check(self.workspace, "oss", REVIEW_DATE)
 
 

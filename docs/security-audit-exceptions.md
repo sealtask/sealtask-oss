@@ -1,9 +1,10 @@
 # Temporary cargo-audit applicability exceptions
 
 Reviewed 2026-11-28 against RustSec advisory database commit
-`3eebb903ba6c43f60c57dc0e15fa61eef06231d1`. The remaining OPAQUE and DOCX
-exceptions expire on 2026-12-28. Their dependency upgrades are tracked in
-`worklist-oule` and `worklist-3io4`.
+`3eebb903ba6c43f60c57dc0e15fa61eef06231d1`; the Dalek exception was added on
+2026-12-01. The remaining OPAQUE, DOCX and Dalek exceptions expire on
+2026-12-28. Their dependency upgrades are tracked in `worklist-oule`,
+`worklist-3io4` and `worklist-kg27.1`.
 
 The affected versions remain in the lockfiles. The exceptions cover operations
 unused by this application. All audit jobs run `cargo audit --deny unsound
@@ -13,7 +14,8 @@ or yanked crate fail the build. Unmaintained crates (currently `chrono` and
 
 Each job first runs `scripts/check-cargo-audit-exceptions.py` to verify the
 expiry, exact ignore list, registry checksums, incoming dependency paths,
-OPAQUE cipher suite declarations, and reviewed DOCX reader. Tests exercise
+OPAQUE cipher suite declarations, reviewed DOCX reader, and stable-only Rust
+builds. Tests exercise
 drift and expiry. A scope change requires a new applicability review. An
 upstream fix allows the exception to be removed.
 
@@ -38,6 +40,45 @@ The active Web Push P-256 implementation now uses `p256 0.14` and patched
 backend. A regression test decrypts the message and independently verifies the
 VAPID signature using OpenSSL. The R2 client no longer enables unused AWS
 SigV4a; an offline presigning test checks its existing HMAC SigV4 behavior.
+
+## curve25519-dalek 4.1.3
+
+[RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html)
+reports a scalar multiplication arithmetic bug in the AVX-512 backend of
+`curve25519-dalek`; it is fixed in 5.1.0. Version 4.1.3 is locked in the root,
+OSS and iOS workspaces. It is the Ristretto255 and Curve25519 arithmetic behind
+OPAQUE (`opaque-ke 4.0.1` / `voprf 0.5.0`), `strong-box`'s X25519
+(`x25519-dalek 2.0.1`), and Ed25519 signatures (`ed25519-dalek 2.2.0`).
+
+The advisory's affected-configuration table for 4.0.0–4.1.3 requires a
+build with a nightly compiler plus a CPU with `avx512ifma` and `avx512vl`
+(runtime backend selection). Its workaround for these versions is to compile on
+stable. In 4.1.3 the AVX-512 code is compiled only under
+`cfg(all(curve25519_dalek_backend = "simd", nightly))` (`src/backend/mod.rs`).
+On 64-bit x86 the crate's `build.rs` selects the `simd` backend by default, so
+the `nightly` cfg is the only gate. `build.rs` sets it only when rustc reports
+the Nightly channel. Every build of these workspaces uses pinned stable Rust
+1.100: the root CI toolchain, the production `Dockerfile` image,
+`oss/rust-toolchain.toml` and the iOS library's `rust-toolchain.toml`. Those
+builds therefore contain only the AVX2 and serial code paths, which the advisory
+lists as unaffected. The advisory also states that X25519 is unaffected and that
+the worst case for Ed25519 is a valid signature under an attacker-chosen key
+being rejected.
+
+The guard pins the 4.1.3 registry checksum and requires 5.1.0 or later for any
+other version. It fails if any scope's toolchain pin (`rust-toolchain.toml`, the
+root CI `WORKSPACE_RUST_TOOLCHAIN`, the `Dockerfile` base image, or a literal
+workflow `toolchain:`) is not a numbered stable release. It also fails if the
+scope's Cargo configuration, toolchain file, `Dockerfile` or workflows mention
+`curve25519_dalek_backend`, `RUSTC_BOOTSTRAP` or `nightly`. A backend override
+or a nightly-feature switch needs a new review even when it would be safe.
+Applicability depends on how the crate is compiled, not on which crate uses it,
+so the guard does not restrict dependency paths.
+
+On December 1 no set of stable releases removed 4.1.3 from the lockfiles: the
+newest `opaque-ke` (5.0.0-pre.0) and `voprf` (0.6.0-pre.2) are pre-releases, and
+`strong-box` 0.5.1 is still its latest release. The upgrade is tracked in
+`worklist-kg27.1`.
 
 ## Transitive ZIP readers
 

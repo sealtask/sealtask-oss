@@ -20,7 +20,16 @@ ZIP = {
     "RUSTSEC-2026-0545",
     "RUSTSEC-2026-0548",
 }
-PATCHED = {"crypto-bigint": (0, 7, 6), "zip": (9, 0, 5)}
+# curve25519-dalek's AVX-512 IFMA backend; compiled only on a nightly toolchain
+# with --cfg curve25519_dalek_backend="simd" (see the exceptions document).
+DALEK = "RUSTSEC-2026-0620"
+PATCHED = {"crypto-bigint": (0, 7, 6), "zip": (9, 0, 5), "curve25519-dalek": (5, 1, 0)}
+STABLE_TOOLCHAIN = re.compile(r"\d+\.\d+(?:\.\d+)?")
+# Build settings that could compile the affected backend: a nightly toolchain
+# (or RUSTC_BOOTSTRAP, which unlocks nightly features on stable) together with
+# the explicit backend cfg. Any of them voids the Dalek exception.
+DALEK_BUILD_MARKERS = re.compile(r"curve25519_dalek_backend|RUSTC_BOOTSTRAP|nightly", re.IGNORECASE)
+WORKFLOW_TOOLCHAIN = re.compile(r"^\s*toolchain:\s*[\"']?([^\"'\s]+)", re.MULTILINE)
 
 
 def require(condition, message):
@@ -47,6 +56,7 @@ def check_lock(packages, scope, policy, workspace_version=None):
     by_key, parents = index_lock(packages)
 
     reviewed = dict(policy["crypto_packages"])
+    reviewed.update(policy["dalek_packages"])
     if scope == "oss":
         reviewed.update(policy["docx_packages"])
     for specifier, checksum in reviewed.items():
@@ -119,6 +129,30 @@ def check_sources(workspace, scope, policy):
         require(not docx_uses, "DOCX exceptions are confined to the OSS reader")
 
 
+def check_dalek_build(workspace, scope, policy):
+    """The Dalek exception holds only while every build uses a pinned stable toolchain."""
+    settings = policy["scopes"][scope]
+    for toolchain in settings["dalek_toolchains"]:
+        source = (workspace / toolchain["path"]).read_text()
+        match = re.search(toolchain["pattern"], source, re.MULTILINE)
+        require(match is not None, f"{toolchain['path']}: Rust toolchain pin not found; reassess {DALEK}")
+        require(
+            STABLE_TOOLCHAIN.fullmatch(match.group(1)) is not None,
+            f"{toolchain['path']}: toolchain {match.group(1)} is not a pinned stable release; reassess {DALEK}",
+        )
+    for pattern in settings["dalek_build_files"]:
+        for path in sorted(workspace.glob(pattern)):
+            source = path.read_text()
+            relative = path.relative_to(workspace).as_posix()
+            marker = DALEK_BUILD_MARKERS.search(source)
+            require(marker is None, f"{relative}: '{marker and marker.group(0)}' may enable the {DALEK} backend")
+            for value in WORKFLOW_TOOLCHAIN.findall(source):
+                require(
+                    value.startswith("${{") or STABLE_TOOLCHAIN.fullmatch(value) is not None,
+                    f"{relative}: toolchain {value} is not a pinned stable release; reassess {DALEK}",
+                )
+
+
 def check(workspace, scope, today=None):
     policy = json.loads(POLICY_PATH.read_text())
     today = today or datetime.datetime.now(datetime.timezone.utc).date()
@@ -126,13 +160,14 @@ def check(workspace, scope, today=None):
     settings = policy["scopes"][scope]
     config = tomllib.loads((workspace / settings["config"]).read_text())
     ignored = config.get("advisories", {}).get("ignore", [])
-    expected = {CRYPTO} | (ZIP if scope == "oss" else set())
+    expected = {CRYPTO, DALEK} | (ZIP if scope == "oss" else set())
     require(set(ignored) == expected and len(ignored) == len(expected), "unreviewed audit ignore list")
     packages = tomllib.loads((workspace / "Cargo.lock").read_text())["package"]
     manifest = tomllib.loads((workspace / "Cargo.toml").read_text())
     workspace_version = manifest.get("workspace", {}).get("package", {}).get("version")
     check_lock(packages, scope, policy, workspace_version)
     check_sources(workspace, scope, policy)
+    check_dalek_build(workspace, scope, policy)
 
 
 if __name__ == "__main__":
