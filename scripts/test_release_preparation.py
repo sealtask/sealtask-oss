@@ -17,6 +17,7 @@ import unittest
 WORKSPACE = Path(__file__).resolve().parent.parent
 PACKAGES = (
     "sealtask-client-core",
+    "sealtask-strong-box",
     "sealtask-client-auth",
     "sealtask-client-crypto",
     "sealtask-client-api",
@@ -103,7 +104,7 @@ class ReleasePreparationTests(unittest.TestCase):
             self.assertIn("add project-scoped agent", changelog)
             self.assertEqual(run("git", "tag", "--list").strip(), "v0.4.0")
 
-            # Once all seven packages have shipped, a normal fix must still
+            # Once all eight packages have shipped, a normal fix must still
             # advance the same group and update every exact dependency pin.
             workspace(registry, PACKAGES, "0.5.0")
             run("git", "add", ".")
