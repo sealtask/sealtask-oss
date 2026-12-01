@@ -1,13 +1,11 @@
 # Reviewed applicability and expiry: docs/security-audit-exceptions.md
-# CI rejects changed versions, dependency routes, DOCX/cipher-suite scope, and non-stable builds.
+# CI rejects changed versions, dependency routes, and DOCX reader scope.
 [advisories]
 ignore = [
-    "RUSTSEC-2026-0387",
     "RUSTSEC-2026-0367",
     "RUSTSEC-2026-0368",
     "RUSTSEC-2026-0369",
     "RUSTSEC-2026-0429",
     "RUSTSEC-2026-0545",
     "RUSTSEC-2026-0548",
-    "RUSTSEC-2026-0620",
 ]

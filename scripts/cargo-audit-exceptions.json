@@ -1,12 +1,5 @@
 {
   "expires": "2026-12-28",
-  "crypto_packages": {
-    "crypto-bigint 0.5.5": "0dc92fb57ca44df6db8059111ab3af99a63d5d0f8375d9972e319a379c6bab76",
-    "elliptic-curve 0.13.8": "b5e6043086bf7973472e0c7dff2142ea0b680d30e18d9cc40f267efbf222bd47",
-    "opaque-ke 4.0.1": "ded22991b43cd15561b62b2e1cf9ace1344a8534eebec96202d5c96a77a6616a",
-    "voprf 0.5.0": "28f59c30c76e2fea54cdece6a054e2662feffa7ab19658a7887524265ee39470",
-    "ecdsa 0.16.9": "ee27f32b5c5292967d2d4a9d7f1e0b0aed2c15daded5a60300e4abb9d8020bca"
-  },
   "docx_packages": {
     "zip 2.6.1": "1dcb24d0152526ae49b9b96c1dcf71850ca1e0b882e4e28ed898a93c41334744",
     "zip 4.6.1": "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1",
@@ -19,61 +12,13 @@
   },
   "scopes": {
     "root": {
-      "config": ".cargo/audit.toml",
-      "suites": {
-        "crates/crypto/src/opaque.rs:DefaultCipherSuite": "typeOprfCs=Ristretto255;typeKeyExchange=TripleDh<Ristretto255,Sha512>;typeKsf=Argon2<'static>;"
-      },
-      "dalek_toolchains": [
-        {
-          "path": "Dockerfile",
-          "pattern": "^FROM\\s+rust:([0-9][^\\s-]*)"
-        },
-        {
-          "path": ".github/workflows/ci.yml",
-          "pattern": "^\\s*WORKSPACE_RUST_TOOLCHAIN:\\s*\"?([^\"\\s]+)"
-        }
-      ],
-      "dalek_build_files": [
-        ".cargo/config.toml",
-        "Dockerfile",
-        ".github/workflows/*.yml"
-      ]
+      "config": ".cargo/audit.toml"
     },
     "oss": {
-      "config": ".cargo/audit.toml",
-      "suites": {
-        "crates/client-auth/src/lib.rs:ClientCipherSuite": "typeOprfCs=Ristretto255;typeKeyExchange=TripleDh<Ristretto255,Sha512>;typeKsf=ClientKsf;"
-      },
-      "dalek_toolchains": [
-        {
-          "path": "rust-toolchain.toml",
-          "pattern": "^channel\\s*=\\s*\"([^\"]+)\""
-        }
-      ],
-      "dalek_build_files": [
-        ".cargo/config.toml",
-        "rust-toolchain.toml",
-        ".github/workflows/*.yml"
-      ]
+      "config": ".cargo/audit.toml"
     },
     "ios": {
-      "config": "../../.cargo/audit.toml",
-      "suites": {
-        "src/lib.rs:DefaultCipherSuite": "typeOprfCs=Ristretto255;typeKeyExchange=TripleDh<Ristretto255,Sha512>;typeKsf=Argon2<'static>;"
-      },
-      "dalek_toolchains": [
-        {
-          "path": "rust-toolchain.toml",
-          "pattern": "^channel\\s*=\\s*\"([^\"]+)\""
-        }
-      ],
-      "dalek_build_files": [
-        "rust-toolchain.toml",
-        "build-xcframework.sh"
-      ]
+      "config": "../../.cargo/audit.toml"
     }
-  },
-  "dalek_packages": {
-    "curve25519-dalek 4.1.3": "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
   }
 }
