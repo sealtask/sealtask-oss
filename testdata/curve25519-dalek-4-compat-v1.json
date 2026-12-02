@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "description": "Frozen outputs of the pre-curve25519-dalek-5 crypto stack. Generated once with opaque-ke 4.0.1 / voprf 0.5.0 / curve25519-dalek 4.1.3, strong-box 0.5.1 / x25519-dalek 2.0.1, and ed25519-dalek 2.2.0. Never regenerate: these bytes stand in for records and ciphertexts already stored in production.",
+  "opaqueKe4": {
+    "cipherSuite": "OprfCs=Ristretto255; KeyExchange=TripleDh<Ristretto255, Sha512>; client KSF=Argon2id v0x13 m=65536 t=3 p=4 zero-salt",
+    "serverIdentifierUtf8": "worklist.api",
+    "clientIdentifierUtf8": "opaque-v4-fixture@example.com",
+    "credentialIdentifierUtf8": "opaque-v4-fixture@example.com",
+    "passwordUtf8": "correct horse battery staple v4 fixture",
+    "serverSetupB64": "WJWuxpVrKU1mfVaH+hBdm+u1XmYa+ygcUwnftPI+LvVUtKVd9eAc/GMnIOXAVlkTUSqcQKP7o4wyQHazmP/5m6C9ZfWPpFggX0PRPfmRbOFFdXvzcGs8rVFM+KzZf7oAYhAHaY8i3kML8RRb75/PrKOwS09N6KZAEi74KwwKwBw",
+    "registration": {
+      "requestB64": "zgr6rTaj1/4GbW7URVk+kbwtd+PjpM3u5WAFJUML1l8",
+      "responseB64": "YMcmvXM8sjDcPLPPYk4rE6reK6tqC6zqxxOBoV6o5Eh0gWscShzBVtvE7lisf7MwpLIYylJ5PDQu0YmGQ5B4IQ",
+      "uploadB64": "fIL+IeNDPuDKd46CShsgSDCDlHRqCXTn7oKd2ml37nMIjFlFr91jh59vA1J+n7nDjzC2gAz9H6fOEuuhzzQ3ihvk3YPUF9Xn6xrefb+fAnoxDT2M+Y656e0dPyS8gNqHY02OmBQHJp12aVkdbwK154q3VbM5mkhRBqmIHcghEElXQ9h63cKRh4MxYfyq9EHy87JYH83cyU5qA74BU2bWq7YcJamSXX3CeK6HeK96ZfubjnRkIyrjHk6WfURGkKvJ",
+      "passwordFileB64": "fIL+IeNDPuDKd46CShsgSDCDlHRqCXTn7oKd2ml37nMIjFlFr91jh59vA1J+n7nDjzC2gAz9H6fOEuuhzzQ3ihvk3YPUF9Xn6xrefb+fAnoxDT2M+Y656e0dPyS8gNqHY02OmBQHJp12aVkdbwK154q3VbM5mkhRBqmIHcghEElXQ9h63cKRh4MxYfyq9EHy87JYH83cyU5qA74BU2bWq7YcJamSXX3CeK6HeK96ZfubjnRkIyrjHk6WfURGkKvJ",
+      "exportKeyB64": "q8MMXH3Ud00+DZvJhrvwT4UO22fRAxH17HvI/xHmphc8lQFgWCzc3krIJHP8OhDdHoZgBVjczHSf7/3BgipWdw"
+    },
+    "login": {
+      "credentialRequestB64": "Fq69TmuTGqercdtR+xcasuJhLZuzznXYFxk1wgHiSy97aLtAewYYwt11vlTOypw45tqJMQlFVdUEHB172IiK8d6bnMWejKh0/vYCZb2H8XrPJcMeq9AiopTWlPmlQgYk",
+      "serverRngBytesB64": "NupYOjBCJ1HOU8fOWgP0ktaYhAySgf79X7GXZcJlVs+n9CoKOwAL3QTzjCUFvVNiMcl+mzbb3wueGMsyjU8/f/gUHjxKRCIBxbE+/4rLCXQccxyZajO8oq5xMt5VQ44HA7Ona8DLPho4E93AgSD2miRm+1kHqBUtCDeJtlBEhL5GOOa6Q/srrFkMl2IzUpBWvOaBWiyMZN3V12uAF8o+WA",
+      "credentialResponseB64": "vpIUCcrflsn1GHnk2FPrqxJHpfqcqavdPKcM5cRxG0D4FB48SkQiAcWxPv+Kywl0HHMcmWozvKKucTLeVUOOB/QqLsEWN3Bg03XOJNB6C3Ea+FzQOVT6Eoep971kHY3LbiyNsf0mzP0RY9HfT2DD6tK3H+hnc+DjBGbiCRzhvIr0UibM/HDXedZH5s21jErJzJhd1LdUr2auO2fI43ZO47NuU3nHAwsbnM+0/YqRD8I8K0AwJ6qMt2yiEJJCu0pWRjjmukP7K6xZDJdiM1KQVrzmgVosjGTd1ddrgBfKPlgcO79fSPILAILJEnLnyup2L5iJ00RDzbGo4G3CiF9Vb7kOCcSbbRKR42+RYIyNqkDV5Fi/LL//r3R/ZZ9oU7JIbpylc4x35u69x/AdQsZZ6fqqcAAHNpTBxTMhUetyGoo",
+      "serverStateB64": "S/Op03RKhJp5uRy8VFhCcDml2y1VLAwFus+PO8ds5o2NfYJK2hwUxx0/8kATetUGZb1Up0ORjgJytxH6aXWcjxIUWNPD0GOfL1vraosifjMdJSvrxpK04R3n8bg5ofq5+hpuGzOMkHAxCr33aBifHzY39yMiOuGyfiOlGEYdkEU",
+      "credentialFinalizationB64": "EhRY08PQY58vW+tqiyJ+Mx0lK+vGkrThHefxuDmh+rn6Gm4bM4yQcDEKvfdoGJ8fNjf3IyI64bJ+I6UYRh2QRQ",
+      "sessionKeyB64": "S/Op03RKhJp5uRy8VFhCcDml2y1VLAwFus+PO8ds5o2NfYJK2hwUxx0/8kATetUGZb1Up0ORjgJytxH6aXWcjw",
+      "exportKeyB64": "q8MMXH3Ud00+DZvJhrvwT4UO22fRAxH17HvI/xHmphc8lQFgWCzc3krIJHP8OhDdHoZgBVjczHSf7/3BgipWdw"
+    }
+  },
+  "strongBox051": {
+    "plaintextB64": "U2VhbFRhc2sgc3Ryb25nLWJveCAwLjUuMSBmcm96ZW4gY2lwaGVydGV4dA",
+    "static": {
+      "contextUtf8": "sealtask.compat.strong_box_0_5_1.static",
+      "currentKeyB64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+      "historicalKeyB64": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+      "currentKeyCiphertextB64": "sbj1g1BrQHN/HTCC0Qq51m16UR0nTKB6V3IYbVXNc2JdKFg7TKMQ+88Qv5oQqOs1niCeIw/fxMRdhbD6akQkBIi0Rm4xz22vYqYRX1G4Vo5kzc8rF1NfFq5dhaXbutE",
+      "historicalKeyCiphertextB64": "sbj1g1AqYXGudWP7bovDKjIHaQ1aTIBld60LHVoxY4vKZlg72zI5mHtREbZIun6D7OxEJqV2Xxr5PCIK15MrD1xIwPB4VeWE9vqBK5b6WO0FTrHcfYLM4GvD7IWwa3I"
+    },
+    "shared": {
+      "contextUtf8": "sealtask.compat.strong_box_0_5_1.shared",
+      "privateKeyB64": "AKChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/",
+      "publicKeyB64": "AWBacl0qSt/usaKeF+3WIcG3WT7ozbxErGxKtuL4BdI8",
+      "ciphertextB64": "ssb1glgg311TyyRLFa/GU1pRSC1/cImshd59+VjHviY0N33sgV9YX7G49YNQZ7BRp+sPANboHCWtakEV5EwiosSC5of9nYPP3NtYO1sDe1PnZ/yXmesn3A1eVHKBSDSSj7Z/h4WAch6Mo2zUMlwFmU/XDqoIA9G4APeMwbECvLs1aM/lgv3y"
+    }
+  },
+  "ed25519Dalek22": [
+    {
+      "seedB64": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+      "publicKeyB64": "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+      "messageB64": "c2VhbHRhc2suY29tcGF0LmVkMjU1MTkudjEgY2FzZSAw",
+      "signatureB64": "e0GdELGYfvVSw3wp4IMVESgb88tIKfEkDjq8w9GIVT2+Zwe0BWK2qtDIY7o+H3d7rldHNSUD2nNH0j6MNnooDQ"
+    },
+    {
+      "seedB64": "f/59/Hv6efh39nX0c/Jx8G/ubexr6mnoZ+Zl5GPiYeA",
+      "publicKeyB64": "VQFUAm/qNzMa5mLShQ31ywXISjFoCcucDs5jzL+L5Sg",
+      "messageB64": "c2VhbHRhc2suY29tcGF0LmVkMjU1MTkudjEgY2FzZSAx",
+      "signatureB64": "4L4K3CGuJwdSHeW1Nd0LB1d+LGzQJbwoQ292zLo8Uk7EpTSx6CI/Ewtf3wPBeSFVsLDl5vLBZz4xn0fBR8VICw"
+    },
+    {
+      "seedB64": "06Z5TB/yxZhrPhHkt4pdMAPWqXxPIvXIm25BFOe6jWA",
+      "publicKeyB64": "86uksVB+HDX8zBCbD0Z02AVqX4FPvpCcAB7tLPtVNgg",
+      "messageB64": "c2VhbHRhc2suY29tcGF0LmVkMjU1MTkudjEgY2FzZSAy",
+      "signatureB64": "OO23TVb9XVll3048ffHp37cN5owSEYNJbjezvldZyQTp5OzMN4jNldmf0YyNcsax2s9nCqGK4RaV5NFc5onkBg"
+    }
+  ],
+  "x25519Dalek20": {
+    "secretB64": "M0RVZneImaq7zN3u/xAhMkNUZXaHmKm6y9zt/g8gMUI",
+    "publicKeyB64": "va1x85DZrjZLX1B6agHktBSfdkI5oJd92/EdnNj+N1A",
+    "peerPublicKeyB64": "1jbKtZNCuYOx5MD442HO4AR0OjPpBGHP8kIZFx1qjDQ",
+    "sharedSecretB64": "aJ285BUsQ6J9GDsuqIFl9KD3WEntO0wXIHitaJQCvQc"
+  }
+}

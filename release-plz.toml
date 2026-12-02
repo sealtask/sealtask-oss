@@ -17,6 +17,12 @@ release_always = false
 semver_check = true
 
 [[package]]
+name = "sealtask-strong-box"
+release = true
+version_group = "sealtask"
+git_tag_name = "v{{ version }}"
+
+[[package]]
 name = "sealtask-client-core"
 release = true
 version_group = "sealtask"
@@ -60,6 +66,7 @@ git_tag_name = "v{{ version }}"
 changelog_update = true
 changelog_path = "CHANGELOG.md"
 changelog_include = [
+    "sealtask-strong-box",
     "sealtask-client-core",
     "sealtask-client-auth",
     "sealtask-client-crypto",

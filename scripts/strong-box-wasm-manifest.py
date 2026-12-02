@@ -41,9 +41,14 @@ def package_metadata(relative_manifest: str) -> dict[str, str]:
     with manifest_path.open("rb") as file:
         package = tomllib.load(file)["package"]
 
+    version = package["version"]
+    if isinstance(version, dict) and version == {"workspace": True}:
+        with (OSS_DIR / "Cargo.toml").open("rb") as file:
+            version = tomllib.load(file)["workspace"]["package"]["version"]
+
     return {
         "name": str(package["name"]),
-        "version": str(package["version"]),
+        "version": str(version),
         "path": str(Path(relative_manifest).parent),
     }
 

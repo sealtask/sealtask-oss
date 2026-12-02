@@ -2,19 +2,19 @@
   "schemaVersion": 1,
   "artifact": {
     "path": "artifacts/strong-box-wasm/strong_box_wasm_bg.wasm",
-    "sha256": "05840beb73c143ab7a49386afde20e86e8084323ce84ea7fa54c5fa58ea95255",
-    "sizeBytes": 157934
+    "sha256": "c76d342a140e6f77ab4b71480f3596b5f0cafba3276293f76524adf64cee4bc7",
+    "sizeBytes": 157624
   },
   "source": {
     "repository": "https://github.com/sealtask/sealtask-oss",
     "cargoLock": {
       "path": "Cargo.lock",
-      "sha256": "26d2b4351c5050615a72a6f49461aa0cb9f308425e707390ee1e4b4d8915459d"
+      "sha256": "0d905d2de3b082731378fc4e6c4c767eb3322773254d1c98394b0104c43f8962"
     },
     "packages": [
       {
-        "name": "strong-box",
-        "version": "0.0.0-git",
+        "name": "sealtask-strong-box",
+        "version": "0.5.1",
         "path": "crates/strong-box"
       },
       {

@@ -25,7 +25,7 @@ serde.workspace = true
 serde_bytes.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-strong-box.workspace = true
+sealtask-strong-box = { version = "=0.5.1", path = "../strong-box" }
 uuid.workspace = true
 zeroize.workspace = true
 

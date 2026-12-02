@@ -14,7 +14,8 @@ use base64::{
 use chrono::{DateTime, Utc};
 use ed25519_dalek::{Signer, SigningKey};
 use hkdf::Hkdf;
-use rand_core::{OsRng, RngCore};
+use rand::TryRng as _;
+use rand::rngs::SysRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -563,7 +564,7 @@ pub fn canonicalize_agent_display_name(value: &str) -> PublicResult<String> {
 
 pub fn generate_agent_key_material() -> PublicResult<AgentKeyMaterial> {
     let mut seed = [0_u8; AGENT_KEY_BYTES];
-    OsRng
+    SysRng
         .try_fill_bytes(&mut seed)
         .map_err(|error| PublicError::crypto(format!("failed to generate agent seed: {error}")))?;
     agent_key_material_from_seed(seed)

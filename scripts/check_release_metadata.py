@@ -16,6 +16,7 @@ from typing import Any, Iterable, Sequence
 
 
 PUBLISH_ORDER = (
+    "sealtask-strong-box",
     "sealtask-client-core",
     "sealtask-client-auth",
     "sealtask-client-crypto",
@@ -26,6 +27,7 @@ PUBLISH_ORDER = (
 )
 
 EXPECTED_MANIFESTS = {
+    "sealtask-strong-box": Path("crates/strong-box/Cargo.toml"),
     "sealtask-client-core": Path("crates/client-core/Cargo.toml"),
     "sealtask-client-auth": Path("crates/client-auth/Cargo.toml"),
     "sealtask-client-crypto": Path("crates/client-crypto/Cargo.toml"),

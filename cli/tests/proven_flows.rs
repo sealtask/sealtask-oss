@@ -26,7 +26,8 @@ use opaque_ke::{
     ClientRegistration, ClientRegistrationFinishParameters, CredentialRequest, Identifiers,
     RegistrationResponse, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
 };
-use rand_core::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use sealtask_client_api::{AuditPatchFieldRequest, AuditPatchRequest, CONTROL_PLANE_USER_AGENT};
 use sealtask_client_auth::{
     ClientCipherSuite, Credentials, RefreshResponse, update_credentials_with_refresh,
@@ -8439,7 +8440,7 @@ async fn spawn_raw_login_server_with_logout_observer(
 ) -> TestServer {
     const SERVER_ID: &[u8] = b"worklist.api";
 
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let setup = ServerSetup::<ClientCipherSuite>::new(&mut rng);
     let registration =
         ClientRegistration::<ClientCipherSuite>::start(&mut rng, password.as_bytes())
@@ -8674,7 +8675,7 @@ async fn raw_mfa_login_start(
         client: Some(state.email.as_bytes()),
         server: Some(SERVER_ID),
     };
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let login = ServerLogin::<ClientCipherSuite>::start(
         &mut rng,
         &setup,
@@ -9566,7 +9567,7 @@ async fn start_opaque_export_key(
         client: Some(FIXTURE_EMAIL.as_bytes()),
         server: Some(SERVER_ID),
     };
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let login = ServerLogin::<ClientCipherSuite>::start(
         &mut rng,
         &setup,
@@ -11150,7 +11151,7 @@ fn decode_b64(value: &str) -> Vec<u8> {
 fn make_opaque_account_fixture(email: &str, password: &str) -> OpaqueAccountFixture {
     const SERVER_ID: &[u8] = b"worklist.api";
 
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let setup = ServerSetup::<ClientCipherSuite>::new(&mut rng);
     let registration =
         ClientRegistration::<ClientCipherSuite>::start(&mut rng, password.as_bytes())

@@ -13,6 +13,7 @@ REGISTRY_API_BASE="${REGISTRY_API_BASE:-https://crates.io/api/v1}"
 REGISTRY_USER_AGENT="${REGISTRY_USER_AGENT:-sealtask-release-publisher/1 (+https://github.com/sealtask/sealtask-oss)}"
 
 CRATES=(
+  "sealtask-strong-box"
   "sealtask-client-core"
   "sealtask-client-auth"
   "sealtask-client-crypto"

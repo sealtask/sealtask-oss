@@ -65,15 +65,16 @@ export type InviteKeyResolver = (params: {
   authorization: 'owner-authorized'
 }>
 
+type InviteMetadataPreview = ({ status: 'decrypted' } | { status: 'reissue_required' }) & {
+  title: string
+  inviterName: string | null
+  inviterEmail: string | null
+  role: InviteRole
+  expiresAt: string | null
+}
+
 export type PendingInvitationPreview =
-  | {
-    status: 'decrypted'
-    title: string
-    inviterName: string | null
-    inviterEmail: string | null
-    role: InviteRole
-    expiresAt: string | null
-  }
+  | InviteMetadataPreview
   | { status: 'locked' }
   | {
     status: 'unavailable'
@@ -90,6 +91,7 @@ export type PendingInvitationAcceptanceBlockReason =
   | 'verification_failed'
   | 'missing_package'
   | 'verification_unavailable'
+  | 'reissue_required'
   | 'legacy'
 
 export type InviteAuthenticationLevel = 'authenticated' | 'legacy'
@@ -128,7 +130,7 @@ type RecoveredInvite = {
   listKey: Uint8Array
   memberEnvelopeKey: Uint8Array
   authentication: InviteAuthenticationLevel
-  preview: Extract<PendingInvitationPreview, { status: 'decrypted' }> | null
+  preview: InviteMetadataPreview | null
 }
 
 /**
@@ -300,7 +302,7 @@ export async function decryptPendingInvitationPreview(params: {
       strongBox: params.strongBox,
       resolveInviteKey: params.resolveInviteKey,
     })
-    if (recovered.authentication === 'legacy' || !recovered.preview) {
+    if (!recovered.preview) {
       return { status: 'unavailable', reason: 'legacy' }
     }
     return recovered.preview
@@ -355,8 +357,8 @@ export function isPendingInvitationPreviewVerificationPending(
 export function getPendingInvitationAcceptanceBlockReason(
   preview: PendingInvitationPreview | undefined,
 ): PendingInvitationAcceptanceBlockReason | null {
-  if (preview?.status === 'verification_failed') {
-    return 'verification_failed'
+  if (preview?.status === 'verification_failed' || preview?.status === 'reissue_required') {
+    return preview.status
   }
   if (
     preview?.status === 'unavailable'
@@ -579,7 +581,7 @@ async function recoverAndVerifyInvite(
       hasPackage: Boolean(invitation.invitePackageCiphertext),
     })
 
-    let preview: Extract<PendingInvitationPreview, { status: 'decrypted' }> | null = null
+    let preview: InviteMetadataPreview | null = null
     let finalAuthentication = authentication
     if (
       invitation.invitePackageCiphertext
@@ -637,10 +639,10 @@ async function recoverAndVerifyInvite(
           'The invitation package authenticator did not verify.',
         )
       }
-      finalAuthentication = authStatus
-      if (authStatus === 'authenticated') {
+      finalAuthentication = authStatus === 'authenticated' ? 'authenticated' : 'legacy'
+      if (authStatus === 'authenticated' || authStatus === 'reissue_required') {
         preview = {
-          status: 'decrypted',
+          status: authStatus === 'authenticated' ? 'decrypted' : 'reissue_required',
           title: packageEnvelope.body.title as string,
           inviterName: normalizeNonBlankString(packageEnvelope.body.inviter?.name),
           inviterEmail: normalizeNonBlankString(packageEnvelope.body.inviter?.email),
@@ -928,7 +930,7 @@ async function verifyPackageAuthenticator(params: {
   workListId: string
   membershipId: string
   resolveInviteKey?: InviteKeyResolver
-}): Promise<'authenticated' | 'legacy' | 'failed' | 'unavailable'> {
+}): Promise<'authenticated' | 'reissue_required' | 'legacy' | 'failed' | 'unavailable'> {
   const { authenticator, inviter } = params.envelope.body
   if (!authenticator) {
     return 'legacy'
@@ -983,12 +985,10 @@ async function verifyPackageAuthenticator(params: {
   if (!verified) {
     return 'failed'
   }
-  // Authenticators before version three do not commit to the delivered
-  // project key. First-party clients still issue version two until every
-  // deployed reader verifies version three, so a genuine older authenticator
-  // remains accepted for now; the next release classifies it as legacy.
+  // The MAC authenticates the displayed metadata. Only v3 also binds the
+  // delivered key and can grant an acceptance capability.
   if (authenticator.version !== INVITE_PREVIEW_AUTH_VERSION) {
-    return 'authenticated'
+    return 'reissue_required'
   }
   // The authenticator covers the package body only. The project key arrives in
   // a separately sealed recipient envelope that anyone holding the recipient's
