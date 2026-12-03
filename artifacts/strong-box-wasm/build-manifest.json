@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "artifact": {
     "path": "artifacts/strong-box-wasm/strong_box_wasm_bg.wasm",
-    "sha256": "c76d342a140e6f77ab4b71480f3596b5f0cafba3276293f76524adf64cee4bc7",
+    "sha256": "eb2cc0eddd1da09b40b64fe44dcd82542258231336f408a0309c58df488adf8e",
     "sizeBytes": 157624
   },
   "source": {
     "repository": "https://github.com/sealtask/sealtask-oss",
     "cargoLock": {
       "path": "Cargo.lock",
-      "sha256": "0d905d2de3b082731378fc4e6c4c767eb3322773254d1c98394b0104c43f8962"
+      "sha256": "de091c908a8c51e43a03b5d0d14fab29d0066c3ff6412e4f4f7fc44c9a028ebb"
     },
     "packages": [
       {
