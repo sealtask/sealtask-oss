@@ -16,6 +16,7 @@ const MAX_EDITABLE_CBOR_DEPTH = 64
 // becomes 0). Eight-byte heads for the same values decode correctly.
 const FOUR_BYTE_HEAD = 26
 const FIRST_MISREAD_NEGATIVE_ARGUMENT = 0x80000000n
+const LARGEST_EIGHT_BYTE_ARGUMENT = 0xffffffffffffffffn
 // ignoreBOM keeps a leading U+FEFF in the result so the scan can refuse it.
 const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
@@ -33,8 +34,8 @@ export class PayloadNotEditableError extends Error {
  * Rejects CBOR whose cbor-x decode and re-encode would change a value: floats
  * holding integers that cbor-x writes back as CBOR integers (the 32-bit
  * range; larger whole numbers, like millisecond timestamps, stay float64),
- * integers
- * outside the safe range or that cbor-x misreads, any tag (cbor-x either
+ * NaN, the integers cbor-x misreads or writes back as a bignum (a four-byte
+ * negative head from -2^31 - 1, and -2^64), any tag (cbor-x either
  * interprets tags or, for tag 64 in a browser, drops them on re-encode),
  * simple values beyond false/true/null/undefined, non-text or duplicate map
  * keys, invalid UTF-8 and text over 64 bytes starting with U+FEFF (cbor-x decodes
@@ -151,13 +152,13 @@ function scanEditableItem(bytes: Uint8Array, offset: number, depth: number): num
   const header = readStrictCborHeader(bytes, offset)
   switch (header.majorType) {
     case 0:
-      if (header.argument > BigInt(Number.MAX_SAFE_INTEGER)) {
-        throw new PayloadNotEditableError('integer exceeds the safe range')
-      }
+      // Heads up to four bytes decode to exact numbers; eight-byte heads decode
+      // to bigints, which cbor-x writes back with the same eight-byte head.
       return header.nextOffset
     case 1:
-      if (header.argument >= BigInt(Number.MAX_SAFE_INTEGER)) {
-        throw new PayloadNotEditableError('integer exceeds the safe range')
+      if (header.argument === LARGEST_EIGHT_BYTE_ARGUMENT) {
+        // -2^64 is beyond the eight-byte head cbor-x writes a bigint with.
+        throw new PayloadNotEditableError('integer would be rewritten as a bignum')
       }
       if (
         (bytes[offset] & 0x1f) === FOUR_BYTE_HEAD &&
@@ -220,7 +221,11 @@ function scanSimpleOrFloat(bytes: Uint8Array, offset: number, nextOffset: number
       : additional === 26
         ? view.getFloat32(0)
         : view.getFloat64(0)
-  if (!Number.isFinite(value) || encodesAsInteger(value)) {
+  if (Number.isNaN(value)) {
+    // cbor-x writes every NaN with one bit pattern, losing any NaN payload.
+    throw new PayloadNotEditableError('NaN would be rewritten')
+  }
+  if (encodesAsInteger(value)) {
     throw new PayloadNotEditableError('float would be rewritten as an integer')
   }
   return nextOffset

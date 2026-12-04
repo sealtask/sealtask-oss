@@ -49,6 +49,17 @@ export type TaskPayloadEnvelope = {
   body: TaskPayloadBody
 } & Record<string, unknown>
 
+/**
+ * A task envelope as written: a body rebuilt from a stored payload keeps the
+ * stored wire values, such as a checklist id another client wrote as a UUID
+ * byte string, so it is not a normalized TaskPayloadBody.
+ */
+export type TaskPayloadWireEnvelope = {
+  kind: 'task'
+  version: number
+  body: Record<string, unknown>
+} & Record<string, unknown>
+
 /** A decrypted task opened as the base of an edit; see EditablePayloadSource. */
 export type TaskPayloadEditSource = {
   envelope: TaskPayloadEnvelope
@@ -80,7 +91,7 @@ export function buildTaskPayloadEnvelope(
 export function updateTaskPayloadEnvelope(
   source: TaskPayloadEditSource,
   body: TaskPayloadBody,
-): TaskPayloadEnvelope {
+): TaskPayloadWireEnvelope {
   const original = source.envelope
   if (original.kind !== 'task' || original.version !== 1) {
     throw new Error('Unsupported task payload envelope')
@@ -92,12 +103,12 @@ export function updateTaskPayloadEnvelope(
       source.baselineBody ?? original.body,
       body,
       TASK_ITEM_ARRAYS,
-    ) as TaskPayloadBody,
+    ),
   }
 }
 
 export async function encryptTaskPayload(params: {
-  envelope: TaskPayloadEnvelope
+  envelope: TaskPayloadEnvelope | TaskPayloadWireEnvelope
   listKey: Uint8Array
   strongBox?: StrongBoxBridge
   validation?: PayloadValidationDependencies

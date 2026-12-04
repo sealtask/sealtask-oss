@@ -91,6 +91,9 @@ describe('requireEditablePayloadCbor', () => {
       '3a7fffffff', '3b00000000ffffffff', // the largest 4-byte negative head, and 8-byte heads beyond it
       '43010203', '6161', // bytes, text
       '82f6f7', 'a2617801617902', // array, text-keyed map
+      // Eight-byte heads decode to bigints that cbor-x writes back unchanged.
+      '1b0020000000000000', '1bffffffffffffffff', '3b0020000000000000', '3bfffffffffffffffe',
+      'fb7ff0000000000000', 'fbfff0000000000000', 'f97c00', // infinities stay floats
       // cbor-x decodes text of at most 64 bytes in JS, which keeps a leading BOM.
       '64efbbbf61', `7840efbbbf${'61'.repeat(61)}`, 'a164efbbbf6101',
     ]) {
@@ -112,8 +115,7 @@ describe('requireEditablePayloadCbor', () => {
     ['4-byte negative integer cbor-x misreads', '3a80000000'],
     ['4-byte negative integer cbor-x reads as zero', '3affffffff'],
     ['date tag', 'c11a5f5e1000'],
-    ['unsigned integer beyond the safe range', '1b0020000000000000'],
-    ['negative integer beyond the safe range', '3b001fffffffffffff'],
+    ['-2^64, which cbor-x writes back as a bignum', '3bffffffffffffffff'],
     ['other simple value', 'f0'],
     ['one-byte simple value', 'f820'],
     ['integer map key', 'a10102'],
@@ -154,6 +156,9 @@ describe('cbor-x agreement', () => {
         const expected = head < 0x38 ? argument : -1n - argument
         expect(BigInt(decoded), Buffer.from(bytes).toString('hex')).toBe(expected)
         expect(BigInt(cborDecode(cborEncode(decoded)) as number | bigint)).toBe(expected)
+        if (width === 8) {
+          expect(Buffer.from(sealingEncoder.encode(decoded)).toString('hex')).toBe(Buffer.from(bytes).toString('hex'))
+        }
       }
     }
   })
@@ -164,6 +169,7 @@ describe('cbor-x float agreement', () => {
   it.each([
     'fb3ff8000000000000', 'fb41f0000000000000', 'fbc1e0000000200000', 'fb42799c82cc000000',
     'fb41efffffffe00000', 'fbc1e0000000000000', 'fa4f000000',
+    'fb7ff0000000000000', 'fbfff0000000000000', 'f97c00', 'fa7f800000',
   ])('accepts %s only if cbor-x writes it back as a float', (value) => {
     const bytes = hex(value)
     let accepted = true
