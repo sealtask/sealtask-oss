@@ -1,6 +1,7 @@
 import { decode as cborDecode } from 'cbor-x'
 
 import { toUint8Array, type ByteSource } from '../runtime/bytes'
+import { requireEditablePayloadCbor } from './payload-edit'
 import {
   PROJECT_EMOJI_POLICY,
   type ProjectEmojiPolicy,
@@ -21,6 +22,21 @@ export type ValidatedPayloadEnvelope<
   kind: Kind
   version: number
   body: unknown
+} & Record<string, unknown>
+
+/**
+ * A validated payload opened as the base of an edit: `envelope` is the
+ * normalized projection callers edit, and `rawBody` the same body exactly as
+ * decoded, which writers use for every field the edit leaves unchanged.
+ */
+export type EditablePayloadSource<Kind extends PayloadKind = PayloadKind> = {
+  envelope: ValidatedPayloadEnvelope<Kind>
+  rawBody: Record<string, unknown>
+  /**
+   * An independent copy of the normalized body as decrypted. Writers compare
+   * edits against it, so editing `envelope.body` in place is still detected.
+   */
+  baselineBody?: Record<string, unknown>
 }
 
 export class PayloadValidationError extends Error {
@@ -122,6 +138,30 @@ export function decodeAndValidatePayloadBytes<Kind extends PayloadKind>(
   )
 }
 
+/**
+ * Opens payload bytes as the base of an edit. Throws PayloadNotEditableError
+ * when cbor-x cannot re-encode some value unchanged.
+ */
+export function decodeAndValidatePayloadBytesForEdit<Kind extends PayloadKind>(
+  input: ByteSource,
+  expected: Kind,
+  dependencies: PayloadValidationDependencies = {},
+): EditablePayloadSource<Kind> {
+  const bytes = toUint8Array(input)
+  const envelope = decodeAndValidatePayloadBytesForPurpose(
+    bytes,
+    expected,
+    'legacy-read',
+    dependencies,
+  )
+  requireEditablePayloadCbor(bytes)
+  // A second decode keeps the raw tree independent of the normalized one, so
+  // edits to shared nested objects cannot leak between them.
+  const rawBody = toRecord(decodeEnvelope(bytes).body, `${expected}.body`)
+  const baselineBody = structuredClone(toRecord(envelope.body, `${expected}.body`))
+  return { envelope, rawBody, baselineBody }
+}
+
 function decodeAndValidatePayloadBytesForPurpose<Kind extends PayloadKind>(
   input: ByteSource,
   expected: Kind,
@@ -185,17 +225,14 @@ function decodeAndValidatePayloadBytesForPurpose<Kind extends PayloadKind>(
       break
   }
   return {
+    ...envelope,
     kind: expected,
     version: expectedVersion,
     body: normalizePayloadBody(envelope.body, expected, context),
   }
 }
 
-function decodeEnvelope(bytes: Uint8Array): {
-  kind: unknown
-  version: unknown
-  body: unknown
-} {
+function decodeEnvelope(bytes: Uint8Array): Record<string, unknown> {
   let decoded: unknown
   try {
     decoded = cborDecode(bytes)
@@ -206,11 +243,7 @@ function decodeEnvelope(bytes: Uint8Array): {
   if (envelope.body === undefined) {
     throw new PayloadValidationError('payload envelope is missing body')
   }
-  return {
-    kind: envelope.kind,
-    version: envelope.version,
-    body: envelope.body,
-  }
+  return envelope
 }
 
 function schemaVersionFor(kind: PayloadKind): number {

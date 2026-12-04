@@ -10,8 +10,10 @@ import { KEY_SIZE_BYTES, SEALED_PAYLOAD_VERSION } from '../runtime/constants'
 import { hkdfExpand } from '../runtime/hkdf'
 import { hmacSha256 } from '../runtime/hmac'
 import { getStrongBoxBridge, type StrongBoxBridge } from '../runtime/strong-box'
+import { restoreUntouchedSourceFields } from './payload-edit'
 import {
   openPayloadEnvelope,
+  openPayloadEnvelopeForEdit,
   sealPayloadEnvelope,
 } from './payload-sealing'
 import type { PayloadValidationDependencies } from './payload-validation'
@@ -62,7 +64,18 @@ export type WorkListPayloadEnvelope = {
   kind: 'work_list'
   version: number
   body: Record<string, unknown>
+} & Record<string, unknown>
+
+/** A decrypted project opened as the base of an edit; see EditablePayloadSource. */
+export type WorkListPayloadEditSource = {
+  envelope: WorkListPayloadEnvelope
+  rawBody: Record<string, unknown>
+  /** Independent copy of the decrypted normalized body; see EditablePayloadSource. */
+  baselineBody?: Record<string, unknown>
 }
+
+/** Project arrays whose items normalize field by field and carry a stable `id`. */
+const WORK_LIST_ITEM_ARRAYS = ['sections'] as const
 
 export async function deriveWorkListKey(params: {
   dataKey: Uint8Array
@@ -119,9 +132,39 @@ export async function decryptWorkListPayload(params: {
     params.validation,
   )
   return {
+    ...envelope,
     kind: envelope.kind,
     version: envelope.version,
     body: envelope.body as Record<string, unknown>,
+  }
+}
+
+/**
+ * Decrypts a project as the base of an edit. Throws PayloadNotEditableError
+ * when the payload holds a value this runtime cannot write back unchanged.
+ */
+export async function decryptWorkListPayloadForEdit(params: {
+  ciphertext: string
+  listKey: Uint8Array
+  strongBox?: StrongBoxBridge
+  validation?: PayloadValidationDependencies
+}): Promise<WorkListPayloadEditSource> {
+  const source = await openPayloadEnvelopeForEdit(
+    params.ciphertext,
+    params.listKey,
+    WORK_LIST_PAYLOAD_DOMAIN,
+    params.strongBox,
+    params.validation,
+  )
+  return {
+    envelope: {
+      ...source.envelope,
+      kind: source.envelope.kind,
+      version: source.envelope.version,
+      body: source.envelope.body as Record<string, unknown>,
+    },
+    rawBody: source.rawBody,
+    baselineBody: source.baselineBody,
   }
 }
 
@@ -291,14 +334,24 @@ export function rebuildEnvelope(
   return { kind: 'work_list', version, body }
 }
 
+/**
+ * Builds the envelope for an edit of `source`. `nextBody` is the edited
+ * normalized body; every field it leaves equal to the source keeps its decoded
+ * source value, and the envelope keeps the source's extra top-level fields.
+ */
 export function rebuildDecryptedEnvelopeForWrite(
-  original: WorkListPayloadEnvelope,
+  source: WorkListPayloadEditSource,
   nextBody: Record<string, unknown>,
   projectEmoji: ProjectEmojiPolicy = PROJECT_EMOJI_POLICY,
 ): WorkListPayloadEnvelope {
+  const original = source.envelope
+  if (original.kind !== 'work_list' || original.version !== 1) {
+    throw new Error('Unsupported project payload envelope')
+  }
   const body = structuredClone(nextBody)
-  const originalTheme = isRecord(original.body.theme)
-    ? original.body.theme
+  const baseline = source.baselineBody ?? original.body
+  const originalTheme = isRecord(baseline.theme)
+    ? baseline.theme
     : null
   const nextTheme = isRecord(body.theme) ? body.theme : null
   const originalEmoji = originalTheme?.emoji
@@ -310,7 +363,15 @@ export function rebuildDecryptedEnvelopeForWrite(
   ) {
     delete nextTheme.emoji
   }
-  return rebuildEnvelope(body, original.version ?? 1)
+  return {
+    ...original,
+    body: restoreUntouchedSourceFields(
+      source.rawBody,
+      source.baselineBody ?? original.body,
+      body,
+      WORK_LIST_ITEM_ARRAYS,
+    ),
+  }
 }
 
 function extractWorkListKeyFromPlaintext(

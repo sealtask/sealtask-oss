@@ -1,7 +1,9 @@
 import type { StrongBoxBridge } from '../runtime/strong-box'
 import type { AttachmentRef } from './attachment'
+import { restoreUntouchedSourceFields } from './payload-edit'
 import {
   openPayloadEnvelope,
+  openPayloadEnvelopeForEdit,
   sealPayloadEnvelope,
 } from './payload-sealing'
 import type { PayloadValidationDependencies } from './payload-validation'
@@ -45,7 +47,18 @@ export type TaskPayloadEnvelope = {
   kind: 'task'
   version: number
   body: TaskPayloadBody
+} & Record<string, unknown>
+
+/** A decrypted task opened as the base of an edit; see EditablePayloadSource. */
+export type TaskPayloadEditSource = {
+  envelope: TaskPayloadEnvelope
+  rawBody: Record<string, unknown>
+  /** Independent copy of the decrypted normalized body; see EditablePayloadSource. */
+  baselineBody?: Record<string, unknown>
 }
+
+/** Task arrays whose items normalize field by field and carry a stable `id`. */
+const TASK_ITEM_ARRAYS = ['checklist', 'attachments'] as const
 
 const TASK_PAYLOAD_DOMAIN = {
   kind: 'task',
@@ -57,6 +70,30 @@ export function buildTaskPayloadEnvelope(
   version = 1,
 ): TaskPayloadEnvelope {
   return { kind: 'task', version, body }
+}
+
+/**
+ * Builds the envelope for an edit of `source`. `body` is the edited normalized
+ * body; every field it leaves equal to the source keeps its decoded source
+ * value, and the envelope keeps the source's extra top-level fields.
+ */
+export function updateTaskPayloadEnvelope(
+  source: TaskPayloadEditSource,
+  body: TaskPayloadBody,
+): TaskPayloadEnvelope {
+  const original = source.envelope
+  if (original.kind !== 'task' || original.version !== 1) {
+    throw new Error('Unsupported task payload envelope')
+  }
+  return {
+    ...original,
+    body: restoreUntouchedSourceFields(
+      source.rawBody,
+      source.baselineBody ?? original.body,
+      body,
+      TASK_ITEM_ARRAYS,
+    ) as TaskPayloadBody,
+  }
 }
 
 export async function encryptTaskPayload(params: {
@@ -90,5 +127,32 @@ export async function decryptTaskPayload(params: {
   return {
     ...envelope,
     body: envelope.body as TaskPayloadBody,
+  }
+}
+
+/**
+ * Decrypts a task as the base of an edit. Throws PayloadNotEditableError when
+ * the payload holds a value this runtime cannot write back unchanged.
+ */
+export async function decryptTaskPayloadForEdit(params: {
+  ciphertext: string
+  listKey: Uint8Array
+  strongBox?: StrongBoxBridge
+  validation?: PayloadValidationDependencies
+}): Promise<TaskPayloadEditSource> {
+  const source = await openPayloadEnvelopeForEdit(
+    params.ciphertext,
+    params.listKey,
+    TASK_PAYLOAD_DOMAIN,
+    params.strongBox,
+    params.validation,
+  )
+  return {
+    envelope: {
+      ...source.envelope,
+      body: source.envelope.body as TaskPayloadBody,
+    },
+    rawBody: source.rawBody,
+    baselineBody: source.baselineBody,
   }
 }

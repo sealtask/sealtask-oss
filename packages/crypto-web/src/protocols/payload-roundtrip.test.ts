@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+
 import { encode as cborEncode } from 'cbor-x'
 import { describe, expect, it } from 'vitest'
 
@@ -26,11 +28,15 @@ import {
 import {
   buildTaskPayloadEnvelope,
   decryptTaskPayload,
+  decryptTaskPayloadForEdit,
   encryptTaskPayload,
+  updateTaskPayloadEnvelope,
 } from './task'
 import {
   decryptWorkListPayload,
+  decryptWorkListPayloadForEdit,
   encryptWorkListPayload,
+  rebuildDecryptedEnvelopeForWrite,
 } from './work-list'
 
 const decoder = new TextDecoder()
@@ -162,6 +168,36 @@ describe('sealed protocol payloads', () => {
       version: 1,
       ciphertext: Uint8Array.of(9, 8, 7),
     })
+  })
+
+  it('retains opaque fields through task and project renames', async () => {
+    const options = { listKey: new Uint8Array(32), strongBox: identityBridge([]) }
+    // Node's cbor-x tags a plain Uint8Array (tag 64); editors refuse tags, and
+    // Buffers encode as the untagged byte strings other clients write.
+    const future = { records: [{ bytes: Buffer.from([1, 2]), missing: undefined, empty: null }] }
+    const decodedFuture = { records: [{ bytes: Uint8Array.of(1, 2), missing: undefined, empty: null }] }
+    const id = '00000000-0000-4000-8000-000000000001'
+    const project = {
+      kind: 'work_list' as const, version: 1, future,
+      body: { title: 'Project', sections: [{ id, name: 'Queue', future }], client_meta: { future } },
+    }
+    const task = {
+      kind: 'task' as const, version: 1, future,
+      body: { title: 'Task', checklist: [{ id, title: 'Check', is_done: false, future }], client_meta: { future } },
+    }
+    const originalProject = await encryptWorkListPayload({ envelope: project, ...options })
+    const decodedProject = await decryptWorkListPayloadForEdit({ ciphertext: originalProject.base64, ...options })
+    const editedProject = rebuildDecryptedEnvelopeForWrite(decodedProject, { ...decodedProject.envelope.body, title: 'Renamed' })
+    const sealedProject = await encryptWorkListPayload({ envelope: editedProject, ...options })
+    await expect(decryptWorkListPayload({ ciphertext: sealedProject.base64, ...options }))
+      .resolves.toStrictEqual(withFuture({ ...project, body: { ...project.body, title: 'Renamed' } }, decodedFuture))
+
+    const originalTask = await encryptTaskPayload({ envelope: task, ...options })
+    const decodedTask = await decryptTaskPayloadForEdit({ ciphertext: originalTask.base64, ...options })
+    const editedTask = updateTaskPayloadEnvelope(decodedTask, { ...decodedTask.envelope.body, title: 'Renamed' })
+    const sealedTask = await encryptTaskPayload({ envelope: editedTask, ...options })
+    await expect(decryptTaskPayload({ ciphertext: sealedTask.base64, ...options }))
+      .resolves.toStrictEqual(withFuture({ ...task, body: { ...task.body, title: 'Renamed' } }, decodedFuture))
   })
 
   it('round-trips work-list, task, comment, and note envelopes with frozen contexts', async () => {
@@ -330,6 +366,16 @@ function strictSealedPayloadWithVersion(version: Uint8Array): Uint8Array {
     cborText('ciphertext'),
     Uint8Array.of(0x41, 0x01),
   )
+}
+
+/** Replaces every `future` field, as decoding yields Uint8Array where Buffers were encoded. */
+function withFuture(value: unknown, future: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => withFuture(item, future))
+  if (value && typeof value === 'object' && !(value instanceof Uint8Array)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+      [key, key === 'future' ? future : withFuture(item, future)]))
+  }
+  return value
 }
 
 function cborText(value: string): Uint8Array {
