@@ -51,7 +51,9 @@ opaque-sha2 = { package = "sha2", version = "0.11" }
 # rand 0.10 supplies the CryptoRng that opaque-ke 5 and the dalek 3 crates take.
 rand = { version = "0.10", default-features = false, features = ["sys_rng"] }
 rand_core = { version = "0.6", features = ["std"] }
-reqwest = { version = "0.12.4", default-features = false, features = ["brotli", "deflate", "gzip", "json", "rustls-tls"] }
+# Reqwest 0.13 selects aws-lc-rs; prefer hybrid key exchange on supporting servers.
+reqwest = { version = "0.13.5", default-features = false, features = ["brotli", "deflate", "form", "gzip", "json", "query", "rustls"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 rpassword = "7.5.4"
 rustix = { version = "1.1.4", features = ["fs"] }
 serde = { version = "1.0.228", features = ["derive"] }

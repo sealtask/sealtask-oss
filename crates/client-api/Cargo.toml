@@ -29,4 +29,8 @@ sealtask-client-auth = { version = "=0.5.1", path = "../client-auth" }
 sealtask-client-core = { version = "=0.5.1", path = "../client-core" }
 
 [dev-dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs"] }
+# Tests must inherit the provider and hybrid preference from normal dependencies.
+rustls = { version = "0.23.46", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false }
 flate2.workspace = true
