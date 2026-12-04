@@ -91,6 +91,8 @@ describe('requireEditablePayloadCbor', () => {
       '3a7fffffff', '3b00000000ffffffff', // the largest 4-byte negative head, and 8-byte heads beyond it
       '43010203', '6161', // bytes, text
       '82f6f7', 'a2617801617902', // array, text-keyed map
+      // cbor-x decodes text of at most 64 bytes in JS, which keeps a leading BOM.
+      '64efbbbf61', `7840efbbbf${'61'.repeat(61)}`, 'a164efbbbf6101',
     ]) {
       expect(() => requireEditablePayloadCbor(hex(value)), value).not.toThrow()
     }
@@ -118,8 +120,9 @@ describe('requireEditablePayloadCbor', () => {
     ['duplicate map key', 'a2617801617802'],
     ['__proto__ map key', 'a1695f5f70726f746f5f5f01'],
     ['invalid UTF-8', '62c328'],
-    ['text with a leading byte order mark', '64efbbbf61'],
-    ['map key with a leading byte order mark', 'a164efbbbf6101'],
+    // cbor-x decodes text over 64 bytes with a TextDecoder, which drops the BOM.
+    ['65-byte text with a leading byte order mark', `7841efbbbf${'61'.repeat(62)}`],
+    ['65-byte map key with a leading byte order mark', `a17841efbbbf${'61'.repeat(62)}01`],
     ['indefinite-length array', '9f01ff'],
     ['trailing bytes', '0000'],
     ['truncated input', '430102'],

@@ -37,9 +37,10 @@ export class PayloadNotEditableError extends Error {
  * outside the safe range or that cbor-x misreads, any tag (cbor-x either
  * interprets tags or, for tag 64 in a browser, drops them on re-encode),
  * simple values beyond false/true/null/undefined, non-text or duplicate map
- * keys, invalid UTF-8 and text starting with U+FEFF (cbor-x decodes text over
- * 64 bytes with a default TextDecoder, which drops a leading BOM). Width changes of non-integral floats and of integer
- * heads keep the CBOR value and are allowed.
+ * keys, invalid UTF-8 and text over 64 bytes starting with U+FEFF (cbor-x decodes
+ * such text with a default TextDecoder, which drops a leading BOM). Width
+ * changes of non-integral floats and of integer heads keep the CBOR value and
+ * are allowed.
  */
 export function requireEditablePayloadCbor(bytes: Uint8Array): void {
   let offset: number
@@ -169,7 +170,7 @@ function scanEditableItem(bytes: Uint8Array, offset: number, depth: number): num
       return skipString(bytes, header.nextOffset, header.argument)
     case 3: {
       const end = skipString(bytes, header.nextOffset, header.argument)
-      requireEditableText(decodeStrictUtf8(bytes.subarray(header.nextOffset, end)))
+      requireEditableText(bytes.subarray(header.nextOffset, end))
       return end
     }
     case 4: {
@@ -188,7 +189,7 @@ function scanEditableItem(bytes: Uint8Array, offset: number, depth: number): num
           throw new PayloadNotEditableError('map key is not text')
         }
         const keyEnd = skipString(bytes, key.nextOffset, key.argument)
-        const name = requireEditableText(decodeStrictUtf8(bytes.subarray(key.nextOffset, keyEnd)))
+        const name = requireEditableText(bytes.subarray(key.nextOffset, keyEnd))
         if (name === '__proto__' || keys.has(name)) {
           throw new PayloadNotEditableError('map key cannot be represented')
         }
@@ -246,8 +247,16 @@ function skipString(bytes: Uint8Array, offset: number, length: bigint): number {
   return offset + Number(length)
 }
 
-function requireEditableText(text: string): string {
-  if (text.startsWith('\uFEFF')) {
+/**
+ * Mirrors cbor-x 1.6.0 in a browser: text longer than this many UTF-8 bytes is
+ * decoded with a default TextDecoder, which drops a leading BOM; shorter text
+ * is decoded in JS and keeps it.
+ */
+const CBOR_X_TEXT_DECODER_THRESHOLD = 64
+
+function requireEditableText(utf8: Uint8Array): string {
+  const text = decodeStrictUtf8(utf8)
+  if (utf8.byteLength > CBOR_X_TEXT_DECODER_THRESHOLD && text.startsWith('\uFEFF')) {
     throw new PayloadNotEditableError('text starts with a byte order mark')
   }
   return text
