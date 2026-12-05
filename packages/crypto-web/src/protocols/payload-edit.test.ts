@@ -204,6 +204,13 @@ describe('project edits', () => {
     }
   })
 
+  it('refuses CBOR cbor-x cannot decode as not editable, not as corrupt', async () => {
+    // Simple value 16 is well-formed CBOR that cbor-x fails to decode.
+    const ciphertext = seal(projectWithClientMetaValue(hex('f0')))
+    await expect(decryptWorkListPayloadForEdit({ ciphertext, ...options }))
+      .rejects.toThrow(PayloadNotEditableError)
+  })
+
   it('keeps non-integral floats as floats through a rename', async () => {
     const ciphertext = seal(projectWithClientMetaValue(hex('fb3ff8000000000000')))
     const source = await decryptWorkListPayloadForEdit({ ciphertext, ...options })

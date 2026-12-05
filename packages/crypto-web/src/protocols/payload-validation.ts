@@ -148,13 +148,15 @@ export function decodeAndValidatePayloadBytesForEdit<Kind extends PayloadKind>(
   dependencies: PayloadValidationDependencies = {},
 ): EditablePayloadSource<Kind> {
   const bytes = toUint8Array(input)
+  // Before decoding: CBOR cbor-x cannot decode (such as simple value 16) is
+  // then refused as not editable rather than reported as corrupt.
+  requireEditablePayloadCbor(bytes)
   const envelope = decodeAndValidatePayloadBytesForPurpose(
     bytes,
     expected,
     'legacy-read',
     dependencies,
   )
-  requireEditablePayloadCbor(bytes)
   // A second decode keeps the raw tree independent of the normalized one, so
   // edits to shared nested objects cannot leak between them.
   const rawBody = toRecord(decodeEnvelope(bytes).body, `${expected}.body`)
