@@ -29,6 +29,8 @@ opaque-ke.workspace = true
 opaque-sha2.workspace = true
 rand.workspace = true
 reqwest.workspace = true
+# Enable the hybrid preference for all clients using authentication helpers.
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
