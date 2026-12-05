@@ -133,6 +133,25 @@ describe('requireEditablePayloadCbor', () => {
   })
 })
 
+describe('map size', () => {
+  /** A map of `size` entries `k<n>: 0` under a minimal header. */
+  function mapOf(size: number): Uint8Array {
+    const header = size <= 0xffff ? [0xb9, size >> 8, size & 0xff] : [0xba, ...Array.from({ length: 4 }, (_, i) => (size >>> (8 * (3 - i))) & 0xff)]
+    const entries = Array.from({ length: size }, (_, index) => [...cborEncode(`k${index}`), 0x00]).flat()
+    return Uint8Array.from([...header, ...entries])
+  }
+
+  it('accepts the largest map cbor-x writes back unchanged', () => {
+    const bytes = mapOf(0xffff)
+    expect(() => requireEditablePayloadCbor(bytes)).not.toThrow()
+    expect(Buffer.from(sealingEncoder.encode(cborDecode(bytes))).equals(Buffer.from(bytes))).toBe(true)
+  })
+
+  it('refuses a map larger than the 16-bit header cbor-x writes', () => {
+    expect(() => requireEditablePayloadCbor(mapOf(0x10000))).toThrow('map has more entries than cbor-x can write')
+  })
+})
+
 describe('cbor-x agreement', () => {
   // The guard is only as good as the codec it protects: every integer it
   // accepts must decode to the exact value its bytes encode.

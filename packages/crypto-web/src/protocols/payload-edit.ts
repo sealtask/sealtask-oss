@@ -17,6 +17,8 @@ const MAX_EDITABLE_CBOR_DEPTH = 64
 const FOUR_BYTE_HEAD = 26
 const FIRST_MISREAD_NEGATIVE_ARGUMENT = 0x80000000n
 const LARGEST_EIGHT_BYTE_ARGUMENT = 0xffffffffffffffffn
+/** Mirrors cbor-x 1.6.0 with useRecords off: it writes every object with a 16-bit map header. */
+const LARGEST_WRITABLE_MAP_SIZE = 0xffffn
 // ignoreBOM keeps a leading U+FEFF in the result so the scan can refuse it.
 const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
@@ -37,8 +39,9 @@ export class PayloadNotEditableError extends Error {
  * NaN, the integers cbor-x misreads or writes back as a bignum (a four-byte
  * negative head from -2^31 - 1, and -2^64), any tag (cbor-x either
  * interprets tags or, for tag 64 in a browser, drops them on re-encode),
- * simple values beyond false/true/null/undefined, non-text or duplicate map
- * keys, invalid UTF-8 and text over 64 bytes starting with U+FEFF (cbor-x decodes
+ * simple values beyond false/true/null/undefined, maps of more than 65,535
+ * entries (cbor-x writes every object with a 16-bit map header), non-text or
+ * duplicate map keys, invalid UTF-8 and text over 64 bytes starting with U+FEFF (cbor-x decodes
  * such text with a default TextDecoder, which drops a leading BOM). Width
  * changes of non-integral floats and of integer heads keep the CBOR value and
  * are allowed.
@@ -182,6 +185,9 @@ function scanEditableItem(bytes: Uint8Array, offset: number, depth: number): num
       return next
     }
     case 5: {
+      if (header.argument > LARGEST_WRITABLE_MAP_SIZE) {
+        throw new PayloadNotEditableError('map has more entries than cbor-x can write')
+      }
       let next = header.nextOffset
       const keys = new Set<string>()
       for (let index = 0n; index < header.argument; index += 1n) {
