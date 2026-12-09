@@ -9,7 +9,7 @@
     "repository": "https://github.com/sealtask/sealtask-oss",
     "cargoLock": {
       "path": "Cargo.lock",
-      "sha256": "3fda4b6478caee8342628fef481a1e48b6cbe18a3d00f5b8b1382008892c6eb1"
+      "sha256": "0db52c19573a2e873d10b0af88e413ca8949190f5e858cbd9579fc8113ed0ba0"
     },
     "packages": [
       {
