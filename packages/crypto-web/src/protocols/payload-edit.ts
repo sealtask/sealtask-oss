@@ -90,9 +90,16 @@ export function restoreUntouchedSourceFields(
   return result
 }
 
-/** Structural equality over decoded payload values (records, arrays, bytes, scalars). */
+/** Structural equality over decoded payload values (records, arrays, bytes, dates, scalars). */
 export function payloadValuesEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
+  if (left instanceof Date || right instanceof Date) {
+    return (
+      left instanceof Date &&
+      right instanceof Date &&
+      Object.is(left.getTime(), right.getTime())
+    )
+  }
   if (left instanceof Uint8Array || right instanceof Uint8Array) {
     if (!(left instanceof Uint8Array && right instanceof Uint8Array)) return false
     if (left.byteLength !== right.byteLength) return false

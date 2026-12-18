@@ -205,8 +205,13 @@ describe('cbor-x float agreement', () => {
 })
 
 describe('payloadValuesEqual', () => {
-  it('compares bytes, arrays and records structurally', () => {
+  it('compares bytes, dates, arrays and records structurally', () => {
     expect(payloadValuesEqual({ a: [Uint8Array.of(1)], b: null }, { a: [Buffer.from([1])], b: null })).toBe(true)
+    expect(payloadValuesEqual({ d: new Date(0) }, { d: new Date(0) })).toBe(true)
+    expect(payloadValuesEqual(new Date(Number.NaN), new Date(Number.NaN))).toBe(true)
+    expect(payloadValuesEqual(new Date(0), new Date(1))).toBe(false)
+    expect(payloadValuesEqual(new Date(0), 0)).toBe(false)
+    expect(payloadValuesEqual(new Date(0), {})).toBe(false)
     expect(payloadValuesEqual({ a: 1 }, { a: 1, b: undefined })).toBe(false)
     expect(payloadValuesEqual([1, 2], [2, 1])).toBe(false)
     expect(payloadValuesEqual(Uint8Array.of(1), [1])).toBe(false)
