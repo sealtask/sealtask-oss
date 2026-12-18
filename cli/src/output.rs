@@ -1,6 +1,6 @@
 use crate::args::{Cli, OutputArg};
 use crate::terminal::{self, StyleRole};
-use sealtask_client_core::{PublicError, PublicResult};
+use sealtask_client_core::{PublicError, PublicResult, is_bidi_control};
 use serde::Serialize;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -702,16 +702,6 @@ fn sanitize_terminal_text(value: &str, preserve_newlines: bool) -> String {
             ch => Some(ch),
         })
         .collect()
-}
-
-fn is_bidi_control(character: char) -> bool {
-    matches!(
-        character,
-        '\u{061c}'
-            | '\u{200e}'..='\u{200f}'
-            | '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}'
-    )
 }
 
 fn print_json_stderr_envelope(

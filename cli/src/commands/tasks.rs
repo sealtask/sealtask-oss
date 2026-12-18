@@ -375,7 +375,7 @@ async fn run_task_attachments(
                 &format!(
                     "attachment {} from {} in project {}",
                     attachment_id,
-                    entity_label("task", &task),
+                    task.label("task"),
                     project_id
                 ),
             )
@@ -1106,7 +1106,7 @@ async fn delete_task(
         non_interactive,
         args.yes,
         args.input_stdin || args.password_stdin,
-        &format!("{} in project {}", entity_label("task", &task), project_id),
+        &format!("{} in project {}", task.label("task"), project_id),
     )
     .await?;
     let input =
@@ -1130,13 +1130,6 @@ async fn delete_task(
             "taskId": task.id,
         }),
         &format!("Deleted task {}.", task.id),
-    )
-}
-
-fn entity_label(kind: &str, entity: &ResolvedEntity) -> String {
-    entity.name.as_deref().map_or_else(
-        || format!("{kind} {}", entity.id),
-        |name| format!("{kind} \"{name}\" ({})", entity.id),
     )
 }
 

@@ -4,6 +4,18 @@ use std::time::Duration;
 
 use thiserror::Error;
 
+/// Unicode bidirectional formatting controls that can reorder displayed text.
+#[must_use]
+pub const fn is_bidi_control(character: char) -> bool {
+    matches!(
+        character,
+        '\u{061c}'
+            | '\u{200e}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}'
+    )
+}
+
 pub type PublicResult<T> = Result<T, PublicError>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

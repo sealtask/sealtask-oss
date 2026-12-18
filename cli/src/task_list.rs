@@ -1,6 +1,6 @@
 use crate::args::{TaskListColumnArg, TaskListFieldArg, TaskListSortArg};
 use crate::output::{CliResult, OutputFormat, terminal_line, write_stdout_line};
-use crate::render::{print_tasks, task_due_date, task_reference_label};
+use crate::render::{print_tasks, priority_label, task_due_date, task_reference_label};
 use crate::resolver::ResolvedProject;
 use crate::table::{Alignment, Column, ColumnStyle, Table, short_unique_ids};
 use crate::terminal;
@@ -502,17 +502,6 @@ fn status_rank(task: &AgentTaskSummary) -> u8 {
         "Done" => 1,
         "Archived" => 2,
         _ => unreachable!("task status has three fixed values"),
-    }
-}
-
-fn priority_label(priority: Option<i8>) -> String {
-    match priority {
-        Some(8) => "P1".to_string(),
-        Some(5) => "P2".to_string(),
-        Some(3) => "P3".to_string(),
-        Some(1) => "P4".to_string(),
-        Some(value) => value.to_string(),
-        None => String::new(),
     }
 }
 

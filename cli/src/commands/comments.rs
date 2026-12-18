@@ -6,7 +6,7 @@ use crate::interaction::require_confirmation;
 use crate::output::{CliResult, OutputFormat};
 use crate::render::{print_comment, print_comments, print_delete_result, print_empty_collection};
 use crate::resolver::{TaskLifecycle, resolve_task_and_project};
-use crate::selectors::{IdSelector, ResolvedEntity, resolve_id_selector};
+use crate::selectors::{IdSelector, resolve_id_selector};
 use crate::terminal::with_progress;
 use sealtask_client_api::DeleteCommentRequest;
 use sealtask_client_runtime::{
@@ -171,7 +171,7 @@ async fn delete_comment(
         &format!(
             "comment {} on {} in project {}",
             comment_id,
-            entity_label("task", &task),
+            task.label("task"),
             project.id
         ),
     )
@@ -230,11 +230,4 @@ async fn resolve_comment_target(
         ),
     )
     .map_err(Into::into)
-}
-
-fn entity_label(kind: &str, entity: &ResolvedEntity) -> String {
-    entity.name.as_deref().map_or_else(
-        || format!("{kind} {}", entity.id),
-        |name| format!("{kind} \"{name}\" ({})", entity.id),
-    )
 }

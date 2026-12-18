@@ -847,7 +847,7 @@ fn task_reference_status(
     }
 }
 
-fn priority_label(priority: Option<i8>) -> String {
+pub(crate) fn priority_label(priority: Option<i8>) -> String {
     match priority {
         Some(8) => "P1".to_string(),
         Some(5) => "P2".to_string(),

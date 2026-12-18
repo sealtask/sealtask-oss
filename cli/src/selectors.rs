@@ -195,6 +195,15 @@ pub(crate) struct ResolvedEntity {
     pub(crate) name: Option<String>,
 }
 
+impl ResolvedEntity {
+    pub(crate) fn label(&self, kind: &str) -> String {
+        self.name.as_deref().map_or_else(
+            || format!("{kind} {}", self.id),
+            |name| format!("{kind} \"{name}\" ({})", self.id),
+        )
+    }
+}
+
 impl fmt::Debug for ResolvedEntity {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter

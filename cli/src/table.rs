@@ -473,28 +473,7 @@ fn fit_cell(value: &str, width: usize, alignment: Alignment, pad_right: bool) ->
 }
 
 pub(crate) fn sanitize_cell(value: &str) -> String {
-    value
-        .chars()
-        .filter_map(|character| {
-            if character.is_whitespace() {
-                Some(' ')
-            } else if character.is_control() || is_bidi_control(character) {
-                None
-            } else {
-                Some(character)
-            }
-        })
-        .collect()
-}
-
-fn is_bidi_control(character: char) -> bool {
-    matches!(
-        character,
-        '\u{061c}'
-            | '\u{200e}'..='\u{200f}'
-            | '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}'
-    )
+    crate::output::terminal_line(value)
 }
 
 pub(crate) fn ellipsize(value: &str, max_width: usize) -> String {

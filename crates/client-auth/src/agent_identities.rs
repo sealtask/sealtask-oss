@@ -22,7 +22,7 @@ use uuid::Uuid;
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret as X25519StaticSecret};
 use zeroize::{Zeroize, Zeroizing};
 
-use sealtask_client_core::{PublicError, PublicResult};
+use sealtask_client_core::{PublicError, PublicResult, is_bidi_control};
 
 use crate::config_dir;
 
@@ -934,17 +934,6 @@ fn update_agent_identity(
     stored.identity.updated_at = Utc::now();
     save_stored_identity(&stored, false)?;
     Ok(stored.identity.clone())
-}
-
-fn is_bidi_control(character: char) -> bool {
-    matches!(
-        character,
-        '\u{061c}'
-            | '\u{200e}'
-            | '\u{200f}'
-            | '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}'
-    )
 }
 
 fn canonicalize_repository_root(repository_root: &Path) -> PublicResult<PathBuf> {
