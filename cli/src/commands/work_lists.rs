@@ -1,4 +1,4 @@
-use crate::args::{ProjectContextScopeArg, ProjectSectionsCommand, ProjectsCommand};
+use crate::args::{ProjectSectionsCommand, ProjectsCommand};
 use crate::commands::audit_output::print_audit_page;
 use crate::output::{
     CliResult, OutputFormat, mutation_output_enabled, print_json, print_simple_result,
@@ -169,7 +169,7 @@ pub(crate) async fn run_projects(
                 ("--password-stdin", password_stdin),
                 ("--raw", raw),
             ])?;
-            let requested_scope = scope.map(context_scope);
+            let requested_scope = scope.map(Into::into);
             let context = load_project_context(runtime.api_url(), requested_scope)?;
             let project_id = context.as_ref().map(|context| context.project_id);
             let result = CurrentProjectResult {
@@ -216,7 +216,7 @@ pub(crate) async fn run_projects(
                 ("--password-stdin", password_stdin),
                 ("--raw", raw),
             ])?;
-            let mutation = clear_current_project(scope.map(context_scope))?;
+            let mutation = clear_current_project(scope.map(Into::into))?;
             let profile = active_profile()?;
             let scope_label = mutation_scope_label(&mutation, &profile);
             let outcome = if mutation.changed {
@@ -244,8 +244,7 @@ pub(crate) async fn run_projects(
         Some(ProjectsCommand::Sections {
             command:
                 ProjectSectionsCommand::List {
-                    project,
-                    work_list_id,
+                    target,
                     password_stdin: command_password_stdin,
                 },
         }) => {
@@ -255,14 +254,9 @@ pub(crate) async fn run_projects(
                 ("--raw", raw),
             ])?;
             let password_stdin = password_stdin || command_password_stdin;
-            let project = resolve_project(
-                runtime,
-                project.as_ref(),
-                work_list_id,
-                password_stdin,
-                ProjectLifecycle::Any,
-            )
-            .await?;
+            let project = target
+                .resolve(runtime, password_stdin, ProjectLifecycle::Any)
+                .await?;
             let sections = list_sections(runtime, project.id, password_stdin).await?;
             if sections.is_empty() {
                 return print_empty_collection(format, "No sections found in this project.");
@@ -359,13 +353,6 @@ fn human_project_label(title: Option<&str>, project_id: Uuid) -> String {
         || project_id.to_string(),
         |title| format!("\"{}\" ({project_id})", sanitize_cell(title)),
     )
-}
-
-fn context_scope(scope: ProjectContextScopeArg) -> ProjectContextScope {
-    match scope {
-        ProjectContextScopeArg::Local => ProjectContextScope::Local,
-        ProjectContextScopeArg::Global => ProjectContextScope::Global,
-    }
 }
 
 fn context_directory(context: Option<&ResolvedProjectContext>) -> Option<String> {

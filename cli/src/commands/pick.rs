@@ -1,8 +1,7 @@
 use super::work_lists::activate_project;
-use crate::args::{PickCommand, ProjectContextScopeArg};
+use crate::args::PickCommand;
 use crate::output::{CliResult, OutputFormat, write_stdout_line};
 use crate::picker::{PickerCandidate, pick_candidate, selector_for};
-use crate::project_context::ProjectContextScope;
 use crate::render::task_reference_title_label;
 use crate::resolver::{ProjectLifecycle, ResolvedProject, resolve_project};
 use crate::terminal::with_progress;
@@ -39,24 +38,18 @@ pub(crate) async fn run_pick(
                     }
                     None => pick_project(runtime, false, password_stdin).await?,
                 };
-                activate_project(runtime, format, project, scope.map(context_scope)).await
+                activate_project(runtime, format, project, scope.map(Into::into)).await
             }
         }
         PickCommand::Task {
-            project,
-            work_list_id,
+            target,
             include_completed,
             include_archived,
             password_stdin,
         } => {
-            let project = resolve_project(
-                runtime,
-                project.as_ref(),
-                work_list_id,
-                password_stdin,
-                ProjectLifecycle::Any,
-            )
-            .await?;
+            let project = target
+                .resolve(runtime, password_stdin, ProjectLifecycle::Any)
+                .await?;
             let tasks = with_progress(
                 "Loading and decrypting tasks to pick…",
                 runtime.list_project_tasks(
@@ -89,13 +82,6 @@ pub(crate) async fn run_pick(
             let selected = pick_candidate("task", candidates)?;
             write_stdout_line(format_args!("{}", selector_for(selected)))
         }
-    }
-}
-
-fn context_scope(scope: ProjectContextScopeArg) -> ProjectContextScope {
-    match scope {
-        ProjectContextScopeArg::Local => ProjectContextScope::Local,
-        ProjectContextScopeArg::Global => ProjectContextScope::Global,
     }
 }
 

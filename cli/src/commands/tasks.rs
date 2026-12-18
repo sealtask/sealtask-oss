@@ -24,9 +24,8 @@ use crate::render::{
 use crate::resolver::{
     ProjectLifecycle, ResolvedTaskAndProject, TaskLifecycle, load_project,
     resolve_optional_project, resolve_project, resolve_section, resolve_task,
-    resolve_task_and_project, resolve_task_and_project_with_detail,
 };
-use crate::selectors::{EntitySelector, IdSelector, ResolvedEntity, resolve_id_selector};
+use crate::selectors::{IdSelector, resolve_id_selector};
 use crate::task_list::{TaskListOptions, TaskListScope, print_task_list};
 use crate::terminal::{self, ProgressGuard, with_progress};
 use chrono::Utc;
@@ -153,10 +152,7 @@ pub(crate) async fn run_tasks(
             )
         }
         TasksCommand::Get {
-            task,
-            task_id,
-            project,
-            work_list_id,
+            target,
             password_stdin,
             raw,
         } => {
@@ -164,16 +160,9 @@ pub(crate) async fn run_tasks(
                 project,
                 task,
                 detail: resolved_detail,
-            } = resolve_task_and_project_with_detail(
-                runtime,
-                project.as_ref(),
-                work_list_id,
-                task.as_ref(),
-                task_id,
-                password_stdin,
-                TaskLifecycle::Any,
-            )
-            .await?;
+            } = target
+                .resolve_with_detail(runtime, password_stdin, TaskLifecycle::Any)
+                .await?;
             if raw {
                 let mut client = runtime.authenticated_api_client()?;
                 let detail =
@@ -290,18 +279,11 @@ async fn run_task_attachments(
 ) -> CliResult<()> {
     match command {
         TaskAttachmentsCommand::Upload(args) => {
-            let selector_discovery = selector_needs_discovery(args.project.as_ref())
-                || selector_needs_discovery(args.task.as_ref());
-            let (project_id, task) = resolve_task_target(
-                runtime,
-                args.project.as_ref(),
-                args.work_list_id,
-                args.task.as_ref(),
-                args.task_id,
-                args.password_stdin,
-                TaskLifecycle::Any,
-            )
-            .await?;
+            let selector_discovery = args.target.needs_discovery();
+            let (project_id, task) = args
+                .target
+                .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+                .await?;
             let password = if selector_discovery {
                 None
             } else {
@@ -349,16 +331,10 @@ async fn run_task_attachments(
             finish_with_warnings(format, &supervised.warnings, result)
         }
         TaskAttachmentsCommand::Delete(args) => {
-            let (project_id, task) = resolve_task_target(
-                runtime,
-                args.project.as_ref(),
-                args.work_list_id,
-                args.task.as_ref(),
-                args.task_id,
-                args.password_stdin,
-                TaskLifecycle::Any,
-            )
-            .await?;
+            let (project_id, task) = args
+                .target
+                .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+                .await?;
             let attachment_id = resolve_attachment_target(
                 runtime,
                 project_id,
@@ -403,16 +379,10 @@ async fn run_task_attachments(
             )
         }
         TaskAttachmentsCommand::Read(args) => {
-            let (project_id, task) = resolve_task_target(
-                runtime,
-                args.project.as_ref(),
-                args.work_list_id,
-                args.task.as_ref(),
-                args.task_id,
-                args.password_stdin,
-                TaskLifecycle::Any,
-            )
-            .await?;
+            let (project_id, task) = args
+                .target
+                .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+                .await?;
             let attachment_id = resolve_attachment_target(
                 runtime,
                 project_id,
@@ -434,16 +404,10 @@ async fn run_task_attachments(
             print_readable_attachment(&attachment, format)
         }
         TaskAttachmentsCommand::Download(args) => {
-            let (project_id, task) = resolve_task_target(
-                runtime,
-                args.project.as_ref(),
-                args.work_list_id,
-                args.task.as_ref(),
-                args.task_id,
-                args.password_stdin,
-                TaskLifecycle::Any,
-            )
-            .await?;
+            let (project_id, task) = args
+                .target
+                .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+                .await?;
             let attachment_id = resolve_attachment_target(
                 runtime,
                 project_id,
@@ -506,32 +470,6 @@ async fn resolve_attachment_target(
         ),
     )
     .map_err(Into::into)
-}
-
-async fn resolve_task_target(
-    runtime: &RuntimeClient,
-    project: Option<&EntitySelector>,
-    work_list_id: Option<uuid::Uuid>,
-    task: Option<&EntitySelector>,
-    task_id: Option<uuid::Uuid>,
-    password_stdin: bool,
-    lifecycle: TaskLifecycle,
-) -> CliResult<(uuid::Uuid, ResolvedEntity)> {
-    let (project, task) = resolve_task_and_project(
-        runtime,
-        project,
-        work_list_id,
-        task,
-        task_id,
-        password_stdin,
-        lifecycle,
-    )
-    .await?;
-    Ok((project.id, task))
-}
-
-fn selector_needs_discovery(selector: Option<&EntitySelector>) -> bool {
-    selector.is_some_and(|selector| selector.exact_id().is_none())
 }
 
 fn resolve_attachment_upload_password(
@@ -691,14 +629,10 @@ async fn create_task(
         )
         .into());
     }
-    let project = resolve_project(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.password_stdin,
-        ProjectLifecycle::Active,
-    )
-    .await?;
+    let project = args
+        .target
+        .resolve(runtime, args.password_stdin, ProjectLifecycle::Active)
+        .await?;
     let edited = if args.edit {
         let seed_body = resolve_body_input(
             args.body.as_deref(),
@@ -773,16 +707,10 @@ async fn edit_task(
         )
         .into());
     }
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
     let current = with_progress(
         "Loading and decrypting task to edit…",
         runtime.get_task(project_id, task.id, args.password_stdin),
@@ -847,16 +775,10 @@ async fn update_task(
         args.body_file.as_deref(),
         args.password_stdin,
     )?;
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
     let mut input = resolve_task_update_input(&args).await?;
     if let Some(due) = args.due.as_deref() {
         let project = load_project(runtime, project_id, args.password_stdin).await?;
@@ -944,16 +866,10 @@ async fn move_task(
     format: OutputFormat,
     args: TaskMoveArgsCli,
 ) -> CliResult<()> {
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
     let section_id = match (args.section_id, args.section.as_ref()) {
         (Some(section_id), None) => Some(section_id),
         (None, Some(section)) => Some(
@@ -1008,16 +924,10 @@ async fn set_task_completion(
     } else {
         TaskLifecycle::Completed
     };
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        lifecycle,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, lifecycle)
+        .await?;
     let runtime_args = TaskCompletionArgs {
         work_list_id: project_id,
         task_id: task.id,
@@ -1036,16 +946,10 @@ async fn archive_task(
     format: OutputFormat,
     args: TaskArchiveArgsCli,
 ) -> CliResult<()> {
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Active,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Active)
+        .await?;
     let archived = with_progress(
         "Archiving task…",
         runtime.archive_task(ArchiveTaskArgs {
@@ -1063,16 +967,10 @@ async fn unarchive_task(
     format: OutputFormat,
     args: TaskUnarchiveArgsCli,
 ) -> CliResult<()> {
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Archived,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Archived)
+        .await?;
     let unarchived = with_progress(
         "Restoring task…",
         runtime.unarchive_task(UnarchiveTaskArgs {
@@ -1091,16 +989,10 @@ async fn delete_task(
     non_interactive: bool,
     args: TaskDeleteArgsCli,
 ) -> CliResult<()> {
-    let (project_id, task) = resolve_task_target(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
     require_confirmation(
         format,
         non_interactive,

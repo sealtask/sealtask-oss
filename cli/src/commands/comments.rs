@@ -1,11 +1,12 @@
 use crate::args::{
     CommentCreateArgsCli, CommentDeleteArgsCli, CommentUpdateArgsCli, CommentsCommand,
+    TaskTargetArgs,
 };
 use crate::input::{resolve_comment_input, resolve_delete_input, validate_body_input};
 use crate::interaction::require_confirmation;
 use crate::output::{CliResult, OutputFormat};
 use crate::render::{print_comment, print_comments, print_delete_result, print_empty_collection};
-use crate::resolver::{TaskLifecycle, resolve_task_and_project};
+use crate::resolver::TaskLifecycle;
 use crate::selectors::{IdSelector, resolve_id_selector};
 use crate::terminal::with_progress;
 use sealtask_client_api::DeleteCommentRequest;
@@ -24,22 +25,13 @@ pub(crate) async fn run_comments(
     match command {
         CommentsCommand::List {
             project,
-            work_list_id,
-            task,
-            task_id,
+            selector,
             password_stdin,
         } => {
-            let (project, task) = resolve_task_and_project(
-                runtime,
-                project.as_ref(),
-                work_list_id,
-                task.as_ref(),
-                task_id,
-                password_stdin,
-                TaskLifecycle::Any,
-            )
-            .await?;
-            list_comments(runtime, format, project.id, task.id, password_stdin).await
+            let (project_id, task) = TaskTargetArgs { project, selector }
+                .resolve(runtime, password_stdin, TaskLifecycle::Any)
+                .await?;
+            list_comments(runtime, format, project_id, task.id, password_stdin).await
         }
         CommentsCommand::Create(args) => create_comment(runtime, format, args).await,
         CommentsCommand::Update(args) => update_comment(runtime, format, args).await,
@@ -77,16 +69,10 @@ async fn create_comment(
         args.body_file.as_deref(),
         args.password_stdin,
     )?;
-    let (project, task) = resolve_task_and_project(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
     let input = resolve_comment_input(
         args.body.as_deref(),
         args.body_file.as_deref(),
@@ -98,7 +84,7 @@ async fn create_comment(
     let created = with_progress(
         "Creating comment…",
         runtime.create_comment(CreateCommentArgs {
-            work_list_id: project.id,
+            work_list_id: project_id,
             task_id: task.id,
             input,
             password_stdin: args.password_stdin,
@@ -113,17 +99,11 @@ async fn update_comment(
     format: OutputFormat,
     args: CommentUpdateArgsCli,
 ) -> CliResult<()> {
-    let (project, task) = resolve_task_and_project(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
-    let comment_id = resolve_comment_target(runtime, project.id, task.id, &args.comment_id).await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
+    let comment_id = resolve_comment_target(runtime, project_id, task.id, &args.comment_id).await?;
     let input = resolve_comment_input(
         args.body.as_deref(),
         None,
@@ -135,7 +115,7 @@ async fn update_comment(
     let updated = with_progress(
         "Updating comment…",
         runtime.update_comment(UpdateCommentArgs {
-            work_list_id: project.id,
+            work_list_id: project_id,
             task_id: task.id,
             comment_id,
             input,
@@ -152,17 +132,11 @@ async fn delete_comment(
     non_interactive: bool,
     args: CommentDeleteArgsCli,
 ) -> CliResult<()> {
-    let (project, task) = resolve_task_and_project(
-        runtime,
-        args.project.as_ref(),
-        args.work_list_id,
-        args.task.as_ref(),
-        args.task_id,
-        args.password_stdin,
-        TaskLifecycle::Any,
-    )
-    .await?;
-    let comment_id = resolve_comment_target(runtime, project.id, task.id, &args.comment_id).await?;
+    let (project_id, task) = args
+        .target
+        .resolve(runtime, args.password_stdin, TaskLifecycle::Any)
+        .await?;
+    let comment_id = resolve_comment_target(runtime, project_id, task.id, &args.comment_id).await?;
     require_confirmation(
         format,
         non_interactive,
@@ -172,7 +146,7 @@ async fn delete_comment(
             "comment {} on {} in project {}",
             comment_id,
             task.label("task"),
-            project.id
+            project_id
         ),
     )
     .await?;
@@ -182,7 +156,7 @@ async fn delete_comment(
     with_progress(
         "Deleting comment…",
         runtime.delete_comment(DeleteCommentArgs {
-            work_list_id: project.id,
+            work_list_id: project_id,
             task_id: task.id,
             comment_id,
             input,
@@ -194,7 +168,7 @@ async fn delete_comment(
         "comment",
         &json!({
             "deleted": true,
-            "workListId": project.id,
+            "workListId": project_id,
             "taskId": task.id,
             "commentId": comment_id,
         }),

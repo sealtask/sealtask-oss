@@ -428,8 +428,10 @@ mod tests {
     #[tokio::test]
     async fn note_create_requires_a_process_recoverable_idempotency_key() {
         let args = NoteCreateArgsCli {
-            project: None,
-            work_list_id: Some(Uuid::now_v7()),
+            target: crate::args::ProjectTargetArgs {
+                project: None,
+                work_list_id: Some(Uuid::now_v7()),
+            },
             title: Some("Retry-safe note".to_string()),
             body: None,
             is_private: false,

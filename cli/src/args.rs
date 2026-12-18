@@ -7,18 +7,48 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 use zeroize::Zeroize;
 
-fn task_target_group() -> ArgGroup {
-    ArgGroup::new("task_target")
-        .required(true)
-        .multiple(false)
-        .args(["task", "task_id"])
+#[derive(Args, Debug)]
+#[group(skip)]
+pub(crate) struct ProjectTargetArgs {
+    /// Project name, UUID, or unique UUID prefix.
+    #[arg(long, conflicts_with = "work_list_id")]
+    pub(crate) project: Option<EntitySelector>,
+    /// Exact project UUID (legacy compatibility).
+    #[arg(long)]
+    pub(crate) work_list_id: Option<Uuid>,
 }
 
-fn note_target_group() -> ArgGroup {
-    ArgGroup::new("note_target")
-        .required(true)
-        .multiple(false)
-        .args(["note", "note_id"])
+#[derive(Args, Debug)]
+#[group(id = "task_target", required = true, multiple = false)]
+pub(crate) struct TaskSelectorArgs {
+    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
+    #[arg(value_name = "TASK", conflicts_with = "task_id")]
+    pub(crate) task: Option<EntitySelector>,
+    /// Exact task UUID (legacy compatibility).
+    #[arg(long)]
+    pub(crate) task_id: Option<Uuid>,
+}
+
+#[derive(Args, Debug)]
+#[group(skip)]
+pub(crate) struct TaskTargetArgs {
+    #[command(flatten)]
+    pub(crate) selector: TaskSelectorArgs,
+    #[command(flatten)]
+    pub(crate) project: ProjectTargetArgs,
+}
+
+#[derive(Args, Debug)]
+#[command(group(ArgGroup::new("note_target").required(true).multiple(false).args(["note", "note_id"])))]
+pub(crate) struct NoteTargetArgs {
+    /// Note title, UUID, or unique UUID prefix.
+    #[arg(value_name = "NOTE", conflicts_with = "note_id")]
+    pub(crate) note: Option<EntitySelector>,
+    /// Exact note UUID (legacy compatibility).
+    #[arg(long)]
+    pub(crate) note_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) project: ProjectTargetArgs,
 }
 
 #[derive(Parser, Debug)]
@@ -188,6 +218,15 @@ pub(crate) enum OutputArg {
 pub(crate) enum ProjectContextScopeArg {
     Local,
     Global,
+}
+
+impl From<ProjectContextScopeArg> for crate::project_context::ProjectContextScope {
+    fn from(scope: ProjectContextScopeArg) -> Self {
+        match scope {
+            ProjectContextScopeArg::Local => Self::Local,
+            ProjectContextScopeArg::Global => Self::Global,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
@@ -592,12 +631,8 @@ pub(crate) enum PickCommand {
     },
     /// Pick a task in the selected/current project.
     Task {
-        /// Project name, UUID, or unique UUID prefix.
-        #[arg(long, conflicts_with = "work_list_id")]
-        project: Option<EntitySelector>,
-        /// Exact project UUID (legacy compatibility).
-        #[arg(long)]
-        work_list_id: Option<Uuid>,
+        #[command(flatten)]
+        target: ProjectTargetArgs,
         /// Include completed tasks.
         #[arg(long)]
         include_completed: bool,
@@ -701,12 +736,8 @@ pub(crate) enum ProjectsCommand {
 pub(crate) enum ProjectSectionsCommand {
     /// List normalized project sections and their IDs.
     List {
-        /// Project name, UUID, or unique UUID prefix.
-        #[arg(long, conflicts_with = "work_list_id")]
-        project: Option<EntitySelector>,
-        /// Exact project UUID (legacy compatibility).
-        #[arg(long)]
-        work_list_id: Option<Uuid>,
+        #[command(flatten)]
+        target: ProjectTargetArgs,
         /// Read the account password from stdin when no local unlock is available.
         #[arg(long)]
         password_stdin: bool,
@@ -767,20 +798,9 @@ pub(crate) enum TasksCommand {
         raw: bool,
     },
     /// Show one decrypted task; a full reference can infer its project when no context is selected.
-    #[command(group(task_target_group()))]
     Get {
-        /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-        #[arg(value_name = "TASK", conflicts_with = "task_id")]
-        task: Option<EntitySelector>,
-        /// Exact task UUID (legacy compatibility).
-        #[arg(long)]
-        task_id: Option<Uuid>,
-        /// Project name, UUID, or unique UUID prefix.
-        #[arg(long, conflicts_with = "work_list_id")]
-        project: Option<EntitySelector>,
-        /// Exact project UUID (legacy compatibility).
-        #[arg(long)]
-        work_list_id: Option<Uuid>,
+        #[command(flatten)]
+        target: TaskTargetArgs,
         /// Read the account password from stdin when no local unlock is available.
         #[arg(long)]
         password_stdin: bool,
@@ -960,31 +980,16 @@ pub(crate) enum TaskAttachmentsCommand {
 pub(crate) enum NotesCommand {
     /// List decrypted notes in a project.
     List {
-        /// Project name, UUID, or unique UUID prefix.
-        #[arg(long, conflicts_with = "work_list_id")]
-        project: Option<EntitySelector>,
-        /// Exact project UUID (legacy compatibility).
-        #[arg(long)]
-        work_list_id: Option<Uuid>,
+        #[command(flatten)]
+        target: ProjectTargetArgs,
         /// Read the account password from stdin when no local unlock is available.
         #[arg(long)]
         password_stdin: bool,
     },
     /// Show one decrypted note.
-    #[command(group(note_target_group()))]
     Get {
-        /// Note title, UUID, or unique UUID prefix.
-        #[arg(value_name = "NOTE", conflicts_with = "note_id")]
-        note: Option<EntitySelector>,
-        /// Exact note UUID (legacy compatibility).
-        #[arg(long)]
-        note_id: Option<Uuid>,
-        /// Project name, UUID, or unique UUID prefix.
-        #[arg(long, conflicts_with = "work_list_id")]
-        project: Option<EntitySelector>,
-        /// Exact project UUID (legacy compatibility).
-        #[arg(long)]
-        work_list_id: Option<Uuid>,
+        #[command(flatten)]
+        target: NoteTargetArgs,
         /// Read the account password from stdin when no local unlock is available.
         #[arg(long)]
         password_stdin: bool,
@@ -1002,20 +1007,12 @@ pub(crate) enum NotesCommand {
 #[derive(Subcommand, Debug)]
 pub(crate) enum CommentsCommand {
     /// List decrypted comments on a task.
-    #[command(group(task_target_group()))]
     List {
-        /// Project name, UUID, or unique UUID prefix.
-        #[arg(long, conflicts_with = "work_list_id")]
-        project: Option<EntitySelector>,
-        /// Exact project UUID (legacy compatibility).
-        #[arg(long)]
-        work_list_id: Option<Uuid>,
-        /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-        #[arg(value_name = "TASK", conflicts_with = "task_id")]
-        task: Option<EntitySelector>,
-        /// Exact task UUID (legacy compatibility).
-        #[arg(long)]
-        task_id: Option<Uuid>,
+        // This command has always listed the project flags first in completions and help.
+        #[command(flatten)]
+        project: ProjectTargetArgs,
+        #[command(flatten)]
+        selector: TaskSelectorArgs,
         /// Read the account password from stdin when no local unlock is available.
         #[arg(long)]
         password_stdin: bool,
@@ -1030,12 +1027,8 @@ pub(crate) enum CommentsCommand {
 
 #[derive(Args)]
 pub(crate) struct TaskCreateArgsCli {
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: ProjectTargetArgs,
     /// Plaintext task title.
     #[arg(long)]
     pub(crate) title: Option<String>,
@@ -1125,8 +1118,7 @@ impl fmt::Debug for TaskCreateArgsCli {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("TaskCreateArgsCli")
-            .field("project", &self.project)
-            .field("work_list_id", &self.work_list_id)
+            .field("target", &self.target)
             .field("title_present", &self.title.is_some())
             .field("body_present", &self.body.is_some())
             .field("body_file_present", &self.body_file.is_some())
@@ -1147,40 +1139,18 @@ impl fmt::Debug for TaskCreateArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskEditArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Read the account password from stdin when no local unlock is available.
     #[arg(long)]
     pub(crate) password_stdin: bool,
 }
 
 #[derive(Args)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskUpdateArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Replace the task title.
     #[arg(long)]
     pub(crate) title: Option<String>,
@@ -1294,10 +1264,7 @@ impl fmt::Debug for TaskUpdateArgsCli {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("TaskUpdateArgsCli")
-            .field("task", &self.task)
-            .field("task_id", &self.task_id)
-            .field("project", &self.project)
-            .field("work_list_id", &self.work_list_id)
+            .field("target", &self.target)
             .field("title_present", &self.title.is_some())
             .field("body_present", &self.body.is_some())
             .field("body_file_present", &self.body_file.is_some())
@@ -1321,20 +1288,9 @@ impl fmt::Debug for TaskUpdateArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskMoveArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Destination section UUID.
     #[arg(long, conflicts_with = "section")]
     pub(crate) section_id: Option<Uuid>,
@@ -1353,80 +1309,36 @@ pub(crate) struct TaskMoveArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskCompletionArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Read the account password from stdin when no local unlock is available.
     #[arg(long)]
     pub(crate) password_stdin: bool,
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskArchiveArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Read the account password from stdin when no local unlock is available.
     #[arg(long)]
     pub(crate) password_stdin: bool,
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskUnarchiveArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Read the account password from stdin when no local unlock is available.
     #[arg(long)]
     pub(crate) password_stdin: bool,
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskDeleteArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Read an optional audit patch from a UTF-8 JSON file.
     #[arg(long, value_name = "PATH", conflicts_with = "input_stdin")]
     pub(crate) input_file: Option<PathBuf>,
@@ -1442,20 +1354,9 @@ pub(crate) struct TaskDeleteArgsCli {
 }
 
 #[derive(Args)]
-#[command(group(task_target_group()))]
 pub(crate) struct CommentCreateArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Plaintext Markdown comment body.
     #[arg(long, conflicts_with = "body_file")]
     pub(crate) body: Option<String>,
@@ -1493,10 +1394,7 @@ impl fmt::Debug for CommentCreateArgsCli {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("CommentCreateArgsCli")
-            .field("task", &self.task)
-            .field("task_id", &self.task_id)
-            .field("project", &self.project)
-            .field("work_list_id", &self.work_list_id)
+            .field("target", &self.target)
             .field("body_present", &self.body.is_some())
             .field("body_file_present", &self.body_file.is_some())
             .field("input_file_present", &self.input_file.is_some())
@@ -1507,20 +1405,9 @@ impl fmt::Debug for CommentCreateArgsCli {
 }
 
 #[derive(Args)]
-#[command(group(task_target_group()))]
 pub(crate) struct CommentUpdateArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Comment UUID or unique UUID prefix.
     #[arg(long)]
     pub(crate) comment_id: IdSelector,
@@ -1549,10 +1436,7 @@ impl fmt::Debug for CommentUpdateArgsCli {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("CommentUpdateArgsCli")
-            .field("task", &self.task)
-            .field("task_id", &self.task_id)
-            .field("project", &self.project)
-            .field("work_list_id", &self.work_list_id)
+            .field("target", &self.target)
             .field("comment_id", &self.comment_id)
             .field("body_present", &self.body.is_some())
             .field("input_file_present", &self.input_file.is_some())
@@ -1563,20 +1447,9 @@ impl fmt::Debug for CommentUpdateArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct CommentDeleteArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Comment UUID or unique UUID prefix.
     #[arg(long)]
     pub(crate) comment_id: IdSelector,
@@ -1596,12 +1469,8 @@ pub(crate) struct CommentDeleteArgsCli {
 
 #[derive(Args)]
 pub(crate) struct NoteCreateArgsCli {
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: ProjectTargetArgs,
     /// Plaintext note title.
     #[arg(long)]
     pub(crate) title: Option<String>,
@@ -1648,7 +1517,7 @@ pub(crate) struct NoteCreateArgsCli {
 impl fmt::Debug for NoteCreateArgsCli {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NoteCreateArgsCli")
-            .field("work_list_id", &self.work_list_id)
+            .field("work_list_id", &self.target.work_list_id)
             .field("title_present", &self.title.is_some())
             .field("body_present", &self.body.is_some())
             .field("is_private", &self.is_private)
@@ -1661,40 +1530,18 @@ impl fmt::Debug for NoteCreateArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(note_target_group()))]
 pub(crate) struct NoteEditArgsCli {
-    /// Note title, UUID, or unique UUID prefix.
-    #[arg(value_name = "NOTE", conflicts_with = "note_id")]
-    pub(crate) note: Option<EntitySelector>,
-    /// Exact note UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) note_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: NoteTargetArgs,
     /// Read the account password from stdin when no local unlock is available.
     #[arg(long)]
     pub(crate) password_stdin: bool,
 }
 
 #[derive(Args)]
-#[command(group(note_target_group()))]
 pub(crate) struct NoteUpdateArgsCli {
-    /// Note title, UUID, or unique UUID prefix.
-    #[arg(value_name = "NOTE", conflicts_with = "note_id")]
-    pub(crate) note: Option<EntitySelector>,
-    /// Exact note UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) note_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: NoteTargetArgs,
     /// Replace the note title.
     #[arg(long)]
     pub(crate) title: Option<String>,
@@ -1722,8 +1569,8 @@ pub(crate) struct NoteUpdateArgsCli {
 impl fmt::Debug for NoteUpdateArgsCli {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NoteUpdateArgsCli")
-            .field("work_list_id", &self.work_list_id)
-            .field("note_id", &self.note_id)
+            .field("work_list_id", &self.target.project.work_list_id)
+            .field("note_id", &self.target.note_id)
             .field("title_present", &self.title.is_some())
             .field("body_present", &self.body.is_some())
             .field("input_file_present", &self.input_file.is_some())
@@ -1734,20 +1581,9 @@ impl fmt::Debug for NoteUpdateArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(note_target_group()))]
 pub(crate) struct NoteDeleteArgsCli {
-    /// Note title, UUID, or unique UUID prefix.
-    #[arg(value_name = "NOTE", conflicts_with = "note_id")]
-    pub(crate) note: Option<EntitySelector>,
-    /// Exact note UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) note_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: NoteTargetArgs,
     /// Read an optional audit patch from a UTF-8 JSON file.
     #[arg(long, value_name = "PATH", conflicts_with = "input_stdin")]
     pub(crate) input_file: Option<PathBuf>,
@@ -1763,20 +1599,9 @@ pub(crate) struct NoteDeleteArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskAttachmentUploadArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     #[arg(
         long,
         help = "Current-working-directory-relative regular file to upload (absolute paths, parent traversal, and symlinks are rejected)"
@@ -1794,20 +1619,9 @@ pub(crate) struct TaskAttachmentUploadArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskAttachmentDeleteArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Attachment UUID or unique UUID prefix.
     #[arg(long)]
     pub(crate) attachment_id: IdSelector,
@@ -1820,20 +1634,9 @@ pub(crate) struct TaskAttachmentDeleteArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskAttachmentReadArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Attachment UUID or unique UUID prefix.
     #[arg(long)]
     pub(crate) attachment_id: IdSelector,
@@ -1843,20 +1646,9 @@ pub(crate) struct TaskAttachmentReadArgsCli {
 }
 
 #[derive(Args, Debug)]
-#[command(group(task_target_group()))]
 pub(crate) struct TaskAttachmentDownloadArgsCli {
-    /// Current or historical reference (OPS-184), project-local #184, title, UUID, or unique UUID prefix; use name: for a reference-shaped title.
-    #[arg(value_name = "TASK", conflicts_with = "task_id")]
-    pub(crate) task: Option<EntitySelector>,
-    /// Exact task UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) task_id: Option<Uuid>,
-    /// Project name, UUID, or unique UUID prefix.
-    #[arg(long, conflicts_with = "work_list_id")]
-    pub(crate) project: Option<EntitySelector>,
-    /// Exact project UUID (legacy compatibility).
-    #[arg(long)]
-    pub(crate) work_list_id: Option<Uuid>,
+    #[command(flatten)]
+    pub(crate) target: TaskTargetArgs,
     /// Attachment UUID or unique UUID prefix.
     #[arg(long)]
     pub(crate) attachment_id: IdSelector,
@@ -2124,8 +1916,13 @@ mod tests {
             task.command,
             Some(Command::Tasks {
                 command: TasksCommand::Edit(TaskEditArgsCli {
-                    task: Some(_),
-                    project: Some(_),
+                    target: TaskTargetArgs {
+                        selector: TaskSelectorArgs { task: Some(_), .. },
+                        project: ProjectTargetArgs {
+                            project: Some(_),
+                            ..
+                        },
+                    },
                     password_stdin: true,
                     ..
                 })
@@ -2146,8 +1943,14 @@ mod tests {
             note.command,
             Some(Command::Notes {
                 command: NotesCommand::Edit(NoteEditArgsCli {
-                    note_id: Some(_),
-                    work_list_id: Some(_),
+                    target: NoteTargetArgs {
+                        note_id: Some(_),
+                        project: ProjectTargetArgs {
+                            work_list_id: Some(_),
+                            ..
+                        },
+                        ..
+                    },
                     ..
                 })
             })

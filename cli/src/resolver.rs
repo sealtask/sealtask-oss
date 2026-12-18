@@ -1,3 +1,4 @@
+use crate::args::{NoteTargetArgs, ProjectTargetArgs, TaskTargetArgs};
 use crate::project_context::load_current_project;
 use crate::selectors::{
     EntityCandidate, EntitySelector, ProjectSection, ResolvedEntity, TaskSelectorTarget,
@@ -47,6 +48,157 @@ pub(crate) struct ResolvedTaskAndProject {
     pub(crate) project: ResolvedProject,
     pub(crate) task: ResolvedEntity,
     pub(crate) detail: Option<AgentTaskDetail>,
+}
+
+impl ProjectTargetArgs {
+    pub(crate) async fn resolve(
+        &self,
+        runtime: &RuntimeClient,
+        password_stdin: bool,
+        lifecycle: ProjectLifecycle,
+    ) -> PublicResult<ResolvedProject> {
+        resolve_project(
+            runtime,
+            self.project.as_ref(),
+            self.work_list_id,
+            password_stdin,
+            lifecycle,
+        )
+        .await
+    }
+}
+
+impl NoteTargetArgs {
+    pub(crate) async fn resolve(
+        &self,
+        runtime: &RuntimeClient,
+        password_stdin: bool,
+    ) -> PublicResult<(ResolvedProject, ResolvedEntity)> {
+        let project = self
+            .project
+            .resolve(runtime, password_stdin, ProjectLifecycle::Any)
+            .await?;
+        let note = resolve_note(
+            runtime,
+            project.id,
+            self.note.as_ref(),
+            self.note_id,
+            password_stdin,
+        )
+        .await?;
+        Ok((project, note))
+    }
+}
+
+impl TaskTargetArgs {
+    pub(crate) fn needs_discovery(&self) -> bool {
+        [self.project.project.as_ref(), self.selector.task.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|selector| selector.exact_id().is_none())
+    }
+
+    pub(crate) async fn resolve(
+        &self,
+        runtime: &RuntimeClient,
+        password_stdin: bool,
+        lifecycle: TaskLifecycle,
+    ) -> PublicResult<(Uuid, ResolvedEntity)> {
+        let resolved = self
+            .resolve_with_detail(runtime, password_stdin, lifecycle)
+            .await?;
+        Ok((resolved.project.id, resolved.task))
+    }
+
+    pub(crate) async fn resolve_with_detail(
+        &self,
+        runtime: &RuntimeClient,
+        password_stdin: bool,
+        lifecycle: TaskLifecycle,
+    ) -> PublicResult<ResolvedTaskAndProject> {
+        let project_selector = self.project.project.as_ref();
+        let project_id = self.project.work_list_id;
+        let task_selector = self.selector.task.as_ref();
+        let task_id = self.selector.task_id;
+        let explicit_project = project_selector.is_some() || project_id.is_some();
+        let current_project_id = if explicit_project {
+            None
+        } else {
+            load_current_project(runtime.api_url())?
+        };
+        if explicit_project || current_project_id.is_some() {
+            let project = resolve_project(
+                runtime,
+                project_selector,
+                project_id.or(current_project_id),
+                password_stdin,
+                ProjectLifecycle::Any,
+            )
+            .await?;
+            let (task, detail) = resolve_task_with_detail(
+                runtime,
+                project.id,
+                task_selector,
+                task_id,
+                password_stdin,
+                lifecycle,
+            )
+            .await?;
+            return Ok(ResolvedTaskAndProject {
+                project,
+                task,
+                detail,
+            });
+        }
+
+        let selector = task_selector.ok_or_else(|| {
+        PublicError::validation(
+            "no project was selected; pass --project/--work-list-id, use a full task reference, or run 'sealtask pick project'",
+        )
+    })?;
+        match selector.task_target()? {
+            TaskSelectorTarget::FullReference {
+                reference,
+                reference_number,
+            } if task_id.is_none() => {
+                let detail = with_progress(
+                    "Resolving task reference across projects…",
+                    runtime.resolve_task_reference(reference, None, password_stdin),
+                )
+                .await?;
+                verify_task_reference_response(
+                    detail.task.work_list_id,
+                    reference_number,
+                    detail.task.work_list_id,
+                    detail.task.reference_number,
+                )?;
+                if !task_matches_lifecycle(&detail.task, lifecycle) {
+                    return Err(PublicError::not_found(
+                        "task reference resolved to a task outside the command's required lifecycle",
+                    ));
+                }
+                Ok(ResolvedTaskAndProject {
+                    project: ResolvedProject {
+                        id: detail.task.work_list_id,
+                        title: detail.task.work_list_title.clone(),
+                    },
+                    task: ResolvedEntity {
+                        id: detail.task.id,
+                        name: detail.task.title.clone(),
+                    },
+                    detail: Some(detail),
+                })
+            }
+            TaskSelectorTarget::ProjectReferenceNumber(_) => Err(PublicError::validation(
+                "a project-local #NUMBER task reference requires --project/--work-list-id or a current project",
+            )),
+            TaskSelectorTarget::Entity | TaskSelectorTarget::FullReference { .. } => {
+                Err(PublicError::validation(
+                    "no project was selected; pass --project/--work-list-id or run 'sealtask pick project'",
+                ))
+            }
+        }
+    }
 }
 
 pub(crate) async fn resolve_project(
@@ -127,117 +279,6 @@ pub(crate) async fn resolve_optional_project(
         .map(Some);
     }
     Ok(load_current_project(runtime.api_url())?.map(|id| ResolvedProject { id, title: None }))
-}
-
-pub(crate) async fn resolve_task_and_project(
-    runtime: &RuntimeClient,
-    project_selector: Option<&EntitySelector>,
-    project_id: Option<Uuid>,
-    task_selector: Option<&EntitySelector>,
-    task_id: Option<Uuid>,
-    password_stdin: bool,
-    lifecycle: TaskLifecycle,
-) -> PublicResult<(ResolvedProject, ResolvedEntity)> {
-    let resolved = resolve_task_and_project_with_detail(
-        runtime,
-        project_selector,
-        project_id,
-        task_selector,
-        task_id,
-        password_stdin,
-        lifecycle,
-    )
-    .await?;
-    Ok((resolved.project, resolved.task))
-}
-
-pub(crate) async fn resolve_task_and_project_with_detail(
-    runtime: &RuntimeClient,
-    project_selector: Option<&EntitySelector>,
-    project_id: Option<Uuid>,
-    task_selector: Option<&EntitySelector>,
-    task_id: Option<Uuid>,
-    password_stdin: bool,
-    lifecycle: TaskLifecycle,
-) -> PublicResult<ResolvedTaskAndProject> {
-    let explicit_project = project_selector.is_some() || project_id.is_some();
-    let current_project_id = if explicit_project {
-        None
-    } else {
-        load_current_project(runtime.api_url())?
-    };
-    if explicit_project || current_project_id.is_some() {
-        let project = resolve_project(
-            runtime,
-            project_selector,
-            project_id.or(current_project_id),
-            password_stdin,
-            ProjectLifecycle::Any,
-        )
-        .await?;
-        let (task, detail) = resolve_task_with_detail(
-            runtime,
-            project.id,
-            task_selector,
-            task_id,
-            password_stdin,
-            lifecycle,
-        )
-        .await?;
-        return Ok(ResolvedTaskAndProject {
-            project,
-            task,
-            detail,
-        });
-    }
-
-    let selector = task_selector.ok_or_else(|| {
-        PublicError::validation(
-            "no project was selected; pass --project/--work-list-id, use a full task reference, or run 'sealtask pick project'",
-        )
-    })?;
-    match selector.task_target()? {
-        TaskSelectorTarget::FullReference {
-            reference,
-            reference_number,
-        } if task_id.is_none() => {
-            let detail = with_progress(
-                "Resolving task reference across projects…",
-                runtime.resolve_task_reference(reference, None, password_stdin),
-            )
-            .await?;
-            verify_task_reference_response(
-                detail.task.work_list_id,
-                reference_number,
-                detail.task.work_list_id,
-                detail.task.reference_number,
-            )?;
-            if !task_matches_lifecycle(&detail.task, lifecycle) {
-                return Err(PublicError::not_found(
-                    "task reference resolved to a task outside the command's required lifecycle",
-                ));
-            }
-            Ok(ResolvedTaskAndProject {
-                project: ResolvedProject {
-                    id: detail.task.work_list_id,
-                    title: detail.task.work_list_title.clone(),
-                },
-                task: ResolvedEntity {
-                    id: detail.task.id,
-                    name: detail.task.title.clone(),
-                },
-                detail: Some(detail),
-            })
-        }
-        TaskSelectorTarget::ProjectReferenceNumber(_) => Err(PublicError::validation(
-            "a project-local #NUMBER task reference requires --project/--work-list-id or a current project",
-        )),
-        TaskSelectorTarget::Entity | TaskSelectorTarget::FullReference { .. } => {
-            Err(PublicError::validation(
-                "no project was selected; pass --project/--work-list-id or run 'sealtask pick project'",
-            ))
-        }
-    }
 }
 
 pub(crate) async fn resolve_task(
@@ -388,7 +429,7 @@ fn verify_task_reference_response(
     Ok(())
 }
 
-pub(crate) async fn resolve_note(
+async fn resolve_note(
     runtime: &RuntimeClient,
     project_id: Uuid,
     selector: Option<&EntitySelector>,
